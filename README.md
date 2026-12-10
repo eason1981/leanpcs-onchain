@@ -35,9 +35,12 @@ The reference instance works end to end: **π2** over leanPCS's own reference π
   seven declared claims, a missing claim, any two claims swapped, the frame's mode, scheme and index, calldata length,
   value). An extra claim appended to the frame is accepted: the contract checks that its claims are declared, not that
   nothing else is (leanPCS's contract does the same);
+- a differential fuzz with a fixed seed (`crates/cli/tests/fuzz.rs`: 10,000 inputs, each one to three random mutations
+  of the calldata, the claims and the frame) finds ours and leanPCS's contract accepting and rejecting alike;
 - leanPCS's own contract for the same instance (its `evm_link`, the differential oracle) accepts and rejects exactly the
   same calldata and frames, on both test machines; its execution is 31,212 gas, ours 31,179 (−0.11%; CI's bound is
-  15%), and the transaction under the main draft's pricing is 63,328 for both, the figure leanPCS reports. For π2 the
+  15%), and the transaction under the main draft's pricing is 63,328 for both, the figure leanPCS reports. Priced as
+  the verifier of an EIP-8141 proof frame (its bytes and its execution only; see `crates/gas`), ours is 43,507. For π2 the
   oracle is the bytecode the export wrote into `oracle.json` (CI does not re-prove π2; the toy differential test in
   `crates/leanpcs` does compile with leanPCS on every run);
 - the gas report is in [`gas/pi2-reference.md`](gas/pi2-reference.md).
@@ -49,6 +52,10 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
 
 - **`FIELD_MUL` and EIP-8141's frame introspection exist only on the test machine.** No chain runs these contracts
   today.
+- **The opcode numbers are provisional draft values**: `FIELD_MUL` `0x1f` (the leanPCS drafts' `MULFIELD`), EIP-8141's
+  `APPROVE` `0xaa` and `TXPARAM` through `HASCLAIM` `0xb0`–`0xb4` (at ethereum/EIPs commit 8f98797088), and the frame
+  modes and scheme byte the contracts check (`4`, `3`, `0x12`). Drafts renumber; the contracts embed these values, so
+  a renumbering means recompiling them.
 - **The contract does not verify the claims' openings.** It checks that the transaction declares them; proving them is
   the protocol-level aggregated proof's job.
 - **The 192-bit field (E192) now, the 128-bit one (E128) later.** The drafts specify a 128-bit field with two
@@ -71,7 +78,7 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
 | `crates/field` | the binary fields (`FieldId`), their arithmetic as `FIELD_MUL` computes it |
 | `crates/ir` | the IR (`Program`: nodes, checks, claims, transcript), the `Recorder`, the file formats, the reference evaluator |
 | `crates/codegen` | the `FIELD_MUL` backend: IR → runtime code; public-input adapters (`raw`, `statement-root`); creation code; NatSpec |
-| `crates/machine` | the test machine: revm 27.1.0 with `FIELD_MUL` (configurable gas) and EIP-8141's `FRAMEPARAM`/`FRAMEDATALOAD` added through `insert_instruction` |
+| `crates/machine` | the test machine: revm 27.1.0 with `FIELD_MUL` (configurable gas) and EIP-8141's `TXPARAM`, `FRAMEPARAM`, `FRAMEDATALOAD` and `HASCLAIM` added through `insert_instruction`; proof frames, their contract verifiers run in EIP-8141's pure context |
 | `crates/gas` | gas reports (JSON, markdown) and the threshold check |
 | `crates/cli` | `lpevm`: `compile`, `interface`, `verify`, `report`, `check-gas`; the end-to-end tests |
 | `crates/leanpcs` | the adapter: leanPCS's recorded graphs (π2 among them) translated into the IR; leanPCS's own contract as the oracle |
@@ -135,4 +142,8 @@ the tree only, so the hook is the one guard on history.
 ## License
 
 MIT OR Apache-2.0 ([`LICENSE-MIT`](LICENSE-MIT), [`LICENSE-APACHE`](LICENSE-APACHE)). Parts are adapted from leanPCS,
-Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0; see [`NOTICE`](NOTICE) and each adapted file's first lines.
+Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0; see [`NOTICE`](NOTICE) and each adapted file's first lines. The
+files derived from leanPCS's code keep its licence, `SPDX-License-Identifier: MIT OR Apache-2.0`, stated in their first
+line: `crates/machine/src/lib.rs` (adapted from its test machine), `crates/codegen/src/lib.rs` (its scheduling and claim
+packing follow leanPCS's compiler) and `crates/leanpcs/examples/export_reference_pi2.rs` (its vector reader). The
+reference instance's data is derived from leanPCS's too (see `NOTICE`).

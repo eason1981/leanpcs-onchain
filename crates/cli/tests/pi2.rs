@@ -370,10 +370,7 @@ fn the_frame_is_enforced() {
         // A frame before the PCS frame: index 0 names it (rejected), index 1 the PCS frame (accepted); a mode-1 frame
         // carrying the right payloads (rejected).
         let mut fr = PcsFrame::of(claims.clone());
-        fr.before = vec![Frame {
-            mode: 4,
-            data: [&[0x13u8][..], &[7u8; 64]].concat(),
-        }];
+        fr.before = vec![Frame::new(4, [&[0x13u8][..], &[7u8; 64]].concat())];
         assert!(!both(&fr, &data, &raw_data), "{name}: index 0 names a non-PCS frame");
         let moved = |d: &[u8], idx: u8| [&d[..d.len() - 1], &[idx]].concat();
         assert!(
@@ -381,10 +378,7 @@ fn the_frame_is_enforced() {
             "{name}: index 1 names the PCS frame"
         );
         let mut fr = PcsFrame::of(claims.clone());
-        fr.before = vec![Frame {
-            mode: 1,
-            data: PcsFrame::of(claims.clone()).data(),
-        }];
+        fr.before = vec![Frame::new(1, PcsFrame::of(claims.clone()).data())];
         assert!(
             !both(&fr, &data, &raw_data),
             "{name}: a mode-1 frame with the right payloads"

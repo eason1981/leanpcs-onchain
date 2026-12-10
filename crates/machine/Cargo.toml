@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
-description = "The EVM verifier contracts run on in tests: official revm with FIELD_MUL and EIP-8141's frame introspection added through insert_instruction, and per-instruction gas"
+description = "The EVM verifier contracts run on in tests: official revm with FIELD_MUL and EIP-8141's introspection and proof frames added through insert_instruction, and per-instruction gas"
 
 [lints]
 workspace = true

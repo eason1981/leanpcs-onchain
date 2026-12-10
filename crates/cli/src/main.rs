@@ -132,6 +132,7 @@ fn main() {
             let config = Config {
                 field: f.program.field,
                 field_mul_gas: t.field_mul_gas,
+                ..Config::default()
             };
             let report = f.report(name, config).unwrap_or_else(|e| fail(e));
             // The regression is measured against the base branch's report: against the committed one it would always be

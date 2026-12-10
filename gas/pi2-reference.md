@@ -10,8 +10,9 @@ Field GF(2^192) = GF(2^64)[y]/(y^3+y+1), GF(2^64) = GF(2)[x]/(x^64+x^4+x^3+x+1);
 | tx, main draft, no frame | standard 40363 / floor 36928 → **40363** |
 | tx, main draft, with the frame and `pcs_gas` | standard 55963 / floor 63328 → **63328** |
 | tx, leanPCS PR #15 (approximate) | standard 100363 / floor 96928 → **100363** |
+| tx, EIP-8141 proof frame (contract verifier; bytes and execution only) | data 608 B, `limits.execution` 33779: standard 43507 / floor 38912 → **43507** |
 | code | 14278 B of 24576 (EIP-170) |
-| deployment | init code 14302 B; execution 2891597; tx 3136293 (base and EIP-7976 floor included) |
+| deployment | init code 14302 B of 49152 (EIP-3860); execution 2891597; tx 3136293 (base and EIP-7976 floor included) |
 | IR nodes computed | 798 products, 851 sums, 6 transcript and adapter hashes, 1 verifier check(s); memory 548 words |
 | oracle | leanPCS's pi2 contract (evm_link), verifying build: 14328 B, execution 31212; ours on the same (`raw`) layout 31179, -0.11% |
 
