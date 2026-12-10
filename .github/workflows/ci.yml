@@ -1,12 +1,10 @@
 name: ci
 
-# Documentation-only changes skip it; the gas reports (gas/*.md) are checked byte for byte, so they do not.
+# Every change runs it, documentation included: main requires this check, and a skipped run never reports one.
 on:
   push:
     branches: [main]
-    paths: ['**', '!**/*.md', '!LICENSE-*', '!NOTICE', 'gas/**']
   pull_request:
-    paths: ['**', '!**/*.md', '!LICENSE-*', '!NOTICE', 'gas/**']
 
 # A newer run of the same branch or PR cancels the older one.
 concurrency:
