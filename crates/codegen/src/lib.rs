@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // The scheduling and the claim packing follow leanPCS (https://github.com/leanEthereum/leanPCS, commit 38432076,
 // crates/evm_link/src/{front,assemble}.rs; Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0); the code is this
 // toolbox's own, over its own IR.

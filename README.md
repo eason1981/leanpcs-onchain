@@ -52,6 +52,10 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
 
 - **`FIELD_MUL` and EIP-8141's frame introspection exist only on the test machine.** No chain runs these contracts
   today.
+- **The opcode numbers are provisional draft values**: `FIELD_MUL` `0x1f` (the leanPCS drafts' `MULFIELD`), EIP-8141's
+  `APPROVE` `0xaa` and `TXPARAM` through `HASCLAIM` `0xb0`–`0xb4` (at ethereum/EIPs commit 8f98797088), and the frame
+  modes and scheme byte the contracts check (`4`, `3`, `0x12`). Drafts renumber; the contracts embed these values, so
+  a renumbering means recompiling them.
 - **The contract does not verify the claims' openings.** It checks that the transaction declares them; proving them is
   the protocol-level aggregated proof's job.
 - **The 192-bit field (E192) now, the 128-bit one (E128) later.** The drafts specify a 128-bit field with two
@@ -138,4 +142,8 @@ the tree only, so the hook is the one guard on history.
 ## License
 
 MIT OR Apache-2.0 ([`LICENSE-MIT`](LICENSE-MIT), [`LICENSE-APACHE`](LICENSE-APACHE)). Parts are adapted from leanPCS,
-Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0; see [`NOTICE`](NOTICE) and each adapted file's first lines.
+Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0; see [`NOTICE`](NOTICE) and each adapted file's first lines. The
+files derived from leanPCS's code keep its licence, `SPDX-License-Identifier: MIT OR Apache-2.0`, stated in their first
+line: `crates/machine/src/lib.rs` (adapted from its test machine), `crates/codegen/src/lib.rs` (its scheduling and claim
+packing follow leanPCS's compiler) and `crates/leanpcs/examples/export_reference_pi2.rs` (its vector reader). The
+reference instance's data is derived from leanPCS's too (see `NOTICE`).

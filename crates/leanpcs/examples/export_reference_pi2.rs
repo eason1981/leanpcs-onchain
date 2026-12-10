@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // The vector reader below is adapted from leanPCS (https://github.com/leanEthereum/leanPCS, commit 38432076,
 // crates/leanvm/univariate/tests/vectors/mod.rs), Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0 (see NOTICE).
 //! Export leanPCS's own π2 instance in this toolbox's formats:
