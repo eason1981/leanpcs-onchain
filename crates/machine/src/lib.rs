@@ -32,7 +32,7 @@ use std::cell::RefCell;
 
 use lpevm_field::FieldId;
 use revm::bytecode::Bytecode;
-use revm::context::result::{ExecutionResult, Output};
+use revm::context::result::{EVMError, ExecutionResult, Output};
 use revm::context::{Context, TxEnv};
 use revm::database::{CacheDB, EmptyDB};
 use revm::handler::{MainBuilder, MainContext};
@@ -583,9 +583,24 @@ impl Chain {
                 evm.instruction.insert_instruction(FIELD_MUL, forbidden);
             }
         }
-        let result = evm.inspect_tx_commit(tx).expect("a valid transaction");
+        let result = evm.inspect_tx_commit(tx);
         let inspector = std::mem::take(&mut evm.inspector);
         RUNNING.take();
+        let result = match result {
+            Ok(result) => result,
+            Err(EVMError::Transaction(error)) => panic!("an invalid transaction: {error:?}"),
+            // A fatal error in the call, such as KZG's point evaluation, which is not built into this machine.
+            Err(error) => {
+                let failure = Some(format!("error: {error:?}"));
+                let outcome = Outcome {
+                    output: None,
+                    execution: 0,
+                    gas_by_pc: Vec::new(),
+                    failure,
+                };
+                return (outcome, None);
+            }
+        };
         let execution = result.gas_used() - 21_000 - calldata_gas(data);
         let (output, created, failure) = match result {
             ExecutionResult::Success {
@@ -923,6 +938,9 @@ mod tests {
         assert!(proof(&high).failure.is_none(), "identity, upper bits set");
         let ordinary = call(Config::default(), &static_call(0xc1), &[], &PcsFrame::default());
         assert!(ordinary.failure.is_none());
+        // An ordinary call to KZG fails rather than panics.
+        let kzg = call(Config::default(), &static_call(0x0a), &[], &PcsFrame::default());
+        assert!(kzg.failure.is_some(), "KZG, not built in");
     }
 
     #[test]
