@@ -347,14 +347,15 @@ pub struct Thresholds {
     pub execution_max: u64,
     pub tx_main_max: u64,
     pub code_bytes_max: usize,
-    /// The largest regression against the committed report, in percent, of the execution and the code size.
+    /// The largest regression against the baseline report (the base branch's), in percent, of the execution and the
+    /// code size.
     pub regression_percent_max: f64,
     /// The largest `|ours - oracle| / oracle`, in percent.
     pub oracle_delta_percent_max: f64,
 }
 
-/// The bounds `report` breaks against `thresholds` and the `committed` report.
-pub fn check(report: &Report, committed: &Report, thresholds: &Thresholds) -> Vec<String> {
+/// The bounds `report` breaks against `thresholds` and the `baseline` report.
+pub fn check(report: &Report, baseline: &Report, thresholds: &Thresholds) -> Vec<String> {
     let mut broken = Vec::new();
     if report.execution > thresholds.execution_max {
         broken.push(format!("execution {} > {}", report.execution, thresholds.execution_max));
@@ -369,13 +370,13 @@ pub fn check(report: &Report, committed: &Report, thresholds: &Thresholds) -> Ve
         broken.push(format!("code {} B > {}", report.code_bytes, thresholds.code_bytes_max));
     }
     let worse = |now: f64, then: f64| 100.0 * (now - then) / then;
-    let r = worse(report.execution as f64, committed.execution as f64);
+    let r = worse(report.execution as f64, baseline.execution as f64);
     if r > thresholds.regression_percent_max {
-        broken.push(format!("execution {:+.2}% against the committed report", r));
+        broken.push(format!("execution {:+.2}% against the baseline report", r));
     }
-    let r = worse(report.code_bytes as f64, committed.code_bytes as f64);
+    let r = worse(report.code_bytes as f64, baseline.code_bytes as f64);
     if r > thresholds.regression_percent_max {
-        broken.push(format!("code size {:+.2}% against the committed report", r));
+        broken.push(format!("code size {:+.2}% against the baseline report", r));
     }
     if let Some(o) = &report.oracle
         && o.delta_percent.abs() > thresholds.oracle_delta_percent_max

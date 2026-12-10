@@ -21,8 +21,9 @@ const HELP: &str = "lpevm: recorded verifiers to EVM contracts
       run the fixture's proof on the test machine; exit 1 unless the contract accepts it
   lpevm report <fixture-dir> <name> <out-dir> [--field-mul-gas N]
       write <out-dir>/<name>.json and <out-dir>/<name>.md
-  lpevm check-gas <fixture-dir> <name> <gas-dir>
-      recompute the report and check it against <gas-dir>/thresholds.json and the committed <gas-dir>/<name>.json
+  lpevm check-gas <fixture-dir> <name> <gas-dir> [--baseline <dir>]
+      recompute the report and check it against <gas-dir>/thresholds.json and the committed <gas-dir>/<name>.json;
+      the regression bound is taken against <dir>/<name>.json (the base branch's report) when it exists
 ";
 
 fn fail(msg: impl std::fmt::Display) -> ! {
@@ -133,7 +134,27 @@ fn main() {
                 field_mul_gas: t.field_mul_gas,
             };
             let report = f.report(name, config).unwrap_or_else(|e| fail(e));
-            let mut broken = lpevm_gas::check(&report, &committed, t);
+            // The regression is measured against the base branch's report: against the committed one it would always be
+            // zero, since the committed report must be the current one (below).
+            let baseline = match args.iter().position(|a| a == "--baseline") {
+                Some(i) => {
+                    let dir = args.get(i + 1).unwrap_or_else(|| fail("--baseline needs a directory"));
+                    let path = Path::new(dir).join(format!("{name}.json"));
+                    match std::fs::read_to_string(&path) {
+                        Ok(text) => Some(serde_json::from_str::<Report>(&text).unwrap_or_else(|e| fail(e))),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                            println!(
+                                "no baseline report {}: a new instance, regression not checked",
+                                path.display()
+                            );
+                            None
+                        }
+                        Err(e) => fail(e),
+                    }
+                }
+                None => None,
+            };
+            let mut broken = lpevm_gas::check(&report, baseline.as_ref().unwrap_or(&committed), t);
             // The committed report must be the current one; compared as text, since the JSON parser does not
             // round-trip every float exactly.
             let md = std::fs::read_to_string(gas.join(format!("{name}.md"))).unwrap_or_default();
