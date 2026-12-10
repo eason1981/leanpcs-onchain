@@ -29,6 +29,17 @@ jobs:
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
+      # The regression bound is taken against the base: the pull request's base branch, or a push's previous tip.
+      - name: the base branch's gas reports
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base-gas"
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] \
+            && git fetch --quiet --depth=1 origin "$BASE"; then
+            git archive FETCH_HEAD gas | tar -x -C "$RUNNER_TEMP/base-gas" --strip-components=1
+          fi
+          echo "LPEVM_GAS_BASELINE=$RUNNER_TEMP/base-gas" >> "$GITHUB_ENV"
       - name: gas thresholds
         run: scripts/check-gas.sh
       - name: committed contracts are what the compiler emits
