@@ -1,0 +1,16 @@
+[package]
+name = "lpevm-machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "The EVM verifier contracts run on in tests: official revm with FIELD_MUL and EIP-8141's frame introspection added through insert_instruction, and per-instruction gas"
+
+[lints]
+workspace = true
+
+[dependencies]
+lpevm-field.workspace = true
+revm.workspace = true

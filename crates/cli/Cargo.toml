@@ -1,0 +1,30 @@
+[package]
+name = "lpevm-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "lpevm: compile a recorded verifier to a contract, run a proof fixture on the test machine, write and check gas reports"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "lpevm"
+path = "src/main.rs"
+
+[dependencies]
+lpevm-field.workspace = true
+lpevm-ir.workspace = true
+lpevm-codegen.workspace = true
+lpevm-machine.workspace = true
+lpevm-gas.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+# The differential oracle's own test machine.
+evm_link = { workspace = true, features = ["machine"] }

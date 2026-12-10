@@ -1,0 +1,19 @@
+[package]
+name = "lpevm-field"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "The binary fields a verifier is compiled for, and their arithmetic as the EVM's FIELD_MUL computes it"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+# The differential check of the product against leanPCS's.
+primitives.workspace = true

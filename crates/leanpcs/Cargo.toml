@@ -1,0 +1,30 @@
+[package]
+name = "lpevm-leanpcs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "The leanPCS adapter: a verifier recorded by leanPCS's recorder (its pi2 among them) translated into this toolbox's IR, and leanPCS's own contract for it as the differential oracle"
+
+[lints]
+workspace = true
+
+[dependencies]
+lpevm-field.workspace = true
+lpevm-ir.workspace = true
+evm_link.workspace = true
+leanvm_statement.workspace = true
+leanvm_rec.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+lpevm-codegen.workspace = true
+lpevm-machine.workspace = true
+lpevm-gas.workspace = true
+evm_link = { workspace = true, features = ["machine"] }
+primitives.workspace = true
+# The reference π2 export (examples/export_reference_pi2.rs): π1's recorded verifier and its PCS claims.
+leanvm_univariate.workspace = true
+pcs_claim.workspace = true

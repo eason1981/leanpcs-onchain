@@ -1,0 +1,16 @@
+[package]
+name = "lpevm-codegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "A recorded verifier compiled to one straight-line EVM contract (the FIELD_MUL backend)"
+
+[lints]
+workspace = true
+
+[dependencies]
+lpevm-field.workspace = true
+lpevm-ir.workspace = true
