@@ -71,7 +71,7 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
 | `crates/field` | the binary fields (`FieldId`), their arithmetic as `FIELD_MUL` computes it |
 | `crates/ir` | the IR (`Program`: nodes, checks, claims, transcript), the `Recorder`, the file formats, the reference evaluator |
 | `crates/codegen` | the `FIELD_MUL` backend: IR → runtime code; public-input adapters (`raw`, `statement-root`); creation code; NatSpec |
-| `crates/machine` | the test machine: revm 27.1.0 with `FIELD_MUL` (configurable gas) and EIP-8141's `FRAMEPARAM`/`FRAMEDATALOAD` added through `insert_instruction` |
+| `crates/machine` | the test machine: revm 27.1.0 with `FIELD_MUL` (configurable gas) and EIP-8141's `TXPARAM`, `FRAMEPARAM`, `FRAMEDATALOAD` and `HASCLAIM` added through `insert_instruction`; proof frames, their contract verifiers run in EIP-8141's pure context |
 | `crates/gas` | gas reports (JSON, markdown) and the threshold check |
 | `crates/cli` | `lpevm`: `compile`, `interface`, `verify`, `report`, `check-gas`; the end-to-end tests |
 | `crates/leanpcs` | the adapter: leanPCS's recorded graphs (π2 among them) translated into the IR; leanPCS's own contract as the oracle |
