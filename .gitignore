@@ -1,0 +1,5 @@
+/target
+# Patterns the deny-list check reads but must not publish (see scripts/deny-list.sh).
+/.deny-list.local
+# Notes kept out of the repository (see .gitignore).
+/PUBLISHING.md

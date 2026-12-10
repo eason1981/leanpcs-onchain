@@ -1,0 +1,11 @@
+# Patterns no file of this repository may contain (extended regular expressions, case-sensitive), checked by
+# scripts/deny-list.sh. Patterns that would themselves disclose what they guard against are not listed here: they are
+# read from the untracked file .deny-list.local and, in CI, from the DENY_LIST_EXTRA secret (one pattern a line).
+#
+# Absolute home and scratch paths of a build machine.
+/home/[A-Za-z_][A-Za-z0-9_.-]*/
+/Users/[A-Za-z_][A-Za-z0-9_.-]*/
+/dev/shm/
+/private/tmp/
+# Planning documents named "P", a number, a dash, a topic, ".md".
+P[0-9]+-[A-Za-z0-9-]+\.md

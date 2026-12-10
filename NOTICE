@@ -1,0 +1,10 @@
+leanpcs-onchain is licensed under the MIT license (LICENSE-MIT) or the Apache License 2.0 (LICENSE-APACHE), at your
+option. It is not affiliated with, or endorsed by, leanEthereum or the leanPCS project.
+
+Parts of it are adapted from leanPCS (https://github.com/leanEthereum/leanPCS, commit
+38432076ad4b8154f427f4e0eb851e8f799d8dc3), MIT OR Apache-2.0. Each adapted file names its source in its first lines.
+leanPCS's licences name its copyright holders as follows, and those notices apply to the adapted parts:
+
+- MIT: "Copyright (c) 2026 leanEthereum", under the MIT licence's terms (the text in LICENSE-MIT);
+- Apache-2.0: "Copyright 2026 Succinct Labs, Benedikt Bunz, and William Wang", under the Apache License 2.0 (the text
+  in LICENSE-APACHE).

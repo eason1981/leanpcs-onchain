@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Before a push: the deny-list check (scripts/deny-list.sh) on the working tree; then, for what the push sends that
+# the remote's tracking refs do not have, no deny-listed pattern in any commit or tag object (headers and message;
+# with lpevm.allowedEmail set, the lines naming that address are left to the identity check), in any blob (file
+# contents and symlink targets, binary ones as text), or in any path of a pushed commit's tree; and, if
+# `git config lpevm.allowedEmail <address>` is set, only that address as author and committer. Every pushed ref must
+# be a commit or a tag of one. Any git error fails the push.
+# Enable with: git config core.hooksPath scripts/hooks
+set -euo pipefail
+remote=$1
+root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
+cd "$root"
+"$root/scripts/deny-list.sh"
+allowed=$(git config --get lpevm.allowedEmail || true)
+all=$(mktemp)
+extra=$(mktemp)
+trap 'rm -f "$all" "$extra"' EXIT
+# shellcheck source=scripts/deny-list-patterns.sh
+. "$root/scripts/deny-list-patterns.sh"
+write_patterns >"$all"
+write_extra_patterns >"$extra"
+check_patterns "$all"
+deny() { echo "pre-push: $1" >&2; exit 1; }
+# An object's text without the identity lines of the allowed address (those are checked against it instead).
+headers() {
+  if [ -n "$allowed" ]; then grep -avF -e "<$allowed>" || true; else cat; fi
+}
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  peeled=$(git rev-parse --verify --quiet "$local_sha^{commit}") || deny "$local_ref is not a commit nor a tag of one"
+  if [ "$(git cat-file -t "$local_sha")" = tag ]; then
+    if git cat-file tag "$local_sha" | headers | grep -anE -f "$all"; then deny "the tag $local_ref matches the deny-list"; fi
+  fi
+  # What the remote lacks: past its tip if this repository has it, else past every ref tracked from it (none when
+  # pushing to a URL: then everything).
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    not=("$remote_sha")
+  else
+    not=(--remotes="$remote")
+  fi
+  commits=$(git rev-list "$peeled" --not "${not[@]}")
+  for c in $commits; do
+    if [ -n "$allowed" ]; then
+      others=$(git log -1 --format='%ae%n%ce' "$c" | grep -vxF "$allowed" || true)
+      [ -z "$others" ] || deny "commit $c by another identity: $others"
+    fi
+    if git cat-file commit "$c" | headers | grep -anE -f "$all"; then deny "commit $c's header or message matches the deny-list"; fi
+    if git ls-tree -r -z --name-only "$c" | tr '\0' '\n' | grep -E -f "$all"; then deny "a path in $c matches the deny-list"; fi
+  done
+  objects=$(git rev-list --objects "$peeled" --not "${not[@]}")
+  while read -r sha path; do
+    [ -n "$sha" ] && [ "$(git cat-file -t "$sha")" = blob ] || continue
+    rc=0
+    git cat-file blob "$sha" | search_as "${path:-$sha}" "$all" "$extra" || rc=$?
+    case $rc in 0) deny "blob $sha (${path:-?}) matches the deny-list" ;; 1) ;; *) deny "searching blob $sha failed" ;; esac
+  done <<<"$objects"
+done
