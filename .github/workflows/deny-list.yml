@@ -1,0 +1,31 @@
+name: deny-list
+
+# Every change, documentation included: the check is cheap and documents are what it guards most.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: deny-list-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deny-list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The generic patterns always; the secret's extra ones only where the secret is set (not on forks' PRs). On a push
+      # to main the secret must be set.
+      - name: the extra patterns are set
+        if: github.event_name == 'push'
+        env:
+          DENY_LIST_EXTRA: ${{ secrets.DENY_LIST_EXTRA }}
+        run: '[ -n "$DENY_LIST_EXTRA" ] || { echo "the DENY_LIST_EXTRA secret is empty" >&2; exit 1; }'
+      - name: deny-list
+        env:
+          DENY_LIST_EXTRA: ${{ secrets.DENY_LIST_EXTRA }}
+        run: scripts/deny-list.sh

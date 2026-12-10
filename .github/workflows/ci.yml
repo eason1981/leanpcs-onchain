@@ -1,0 +1,37 @@
+name: ci
+
+# Documentation-only changes skip it; the gas reports (gas/*.md) are checked byte for byte, so they do not.
+on:
+  push:
+    branches: [main]
+    paths: ['**', '!**/*.md', '!LICENSE-*', '!NOTICE', 'gas/**']
+  pull_request:
+    paths: ['**', '!**/*.md', '!LICENSE-*', '!NOTICE', 'gas/**']
+
+# A newer run of the same branch or PR cancels the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: 1.98.1
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: gas thresholds
+        run: scripts/check-gas.sh
+      - name: committed contracts are what the compiler emits
+        run: scripts/check-contracts.sh
