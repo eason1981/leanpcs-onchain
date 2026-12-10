@@ -35,6 +35,8 @@ The reference instance works end to end: **π2** over leanPCS's own reference π
   seven declared claims, a missing claim, any two claims swapped, the frame's mode, scheme and index, calldata length,
   value). An extra claim appended to the frame is accepted: the contract checks that its claims are declared, not that
   nothing else is (leanPCS's contract does the same);
+- a differential fuzz with a fixed seed (`crates/cli/tests/fuzz.rs`: 10,000 inputs, each one to three random mutations
+  of the calldata, the claims and the frame) finds ours and leanPCS's contract accepting and rejecting alike;
 - leanPCS's own contract for the same instance (its `evm_link`, the differential oracle) accepts and rejects exactly the
   same calldata and frames, on both test machines; its execution is 31,212 gas, ours 31,179 (−0.11%; CI's bound is
   15%), and the transaction under the main draft's pricing is 63,328 for both, the figure leanPCS reports. Priced as
