@@ -29,6 +29,8 @@ use op::*;
 
 /// EIP-170's limit on a contract's code.
 pub const MAX_CODE: usize = 24_576;
+/// EIP-3860's limit on a creation's init code.
+pub const MAX_INIT_CODE: usize = 49_152;
 
 /// The phases of what is not a node's: the entry, the public input's computation, the claims' fields and checks,
 /// the measuring build's jump destinations, the ending.

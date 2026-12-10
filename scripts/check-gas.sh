@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The CI gas check: recompute each committed report from its fixture, check that the committed report is current, and
-# check it against gas/thresholds.json; LPEVM_GAS_BASELINE=<dir> (the base branch's gas/) bounds the regression against
-# that directory's reports. Regenerate a report after an intended change with:
+# check it against gas/thresholds.json and EIP-170's and EIP-3860's code size limits; LPEVM_GAS_BASELINE=<dir> (the
+# base branch's gas/) bounds the regression against that directory's reports. Regenerate a report after an intended
+# change with:
 #   cargo run --release -p lpevm-cli -- report fixtures/<name> <name> gas
 # LPEVM_DATA=<dir> checks the fixtures/ and gas/ of another directory with this repository's toolbox.
 set -euo pipefail

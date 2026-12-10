@@ -37,7 +37,8 @@ The reference instance works end to end: **π2** over leanPCS's own reference π
   nothing else is (leanPCS's contract does the same);
 - leanPCS's own contract for the same instance (its `evm_link`, the differential oracle) accepts and rejects exactly the
   same calldata and frames, on both test machines; its execution is 31,212 gas, ours 31,179 (−0.11%; CI's bound is
-  15%), and the transaction under the main draft's pricing is 63,328 for both, the figure leanPCS reports. For π2 the
+  15%), and the transaction under the main draft's pricing is 63,328 for both, the figure leanPCS reports. Priced as
+  the verifier of an EIP-8141 proof frame (its bytes and its execution only; see `crates/gas`), ours is 43,507. For π2 the
   oracle is the bytecode the export wrote into `oracle.json` (CI does not re-prove π2; the toy differential test in
   `crates/leanpcs` does compile with leanPCS on every run);
 - the gas report is in [`gas/pi2-reference.md`](gas/pi2-reference.md).

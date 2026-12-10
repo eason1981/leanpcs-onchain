@@ -2,13 +2,17 @@
 //!
 //! **Pricings.** A verifying call is an EIP-8141 frame transaction; its gas is computed without
 //! `FRAME_TX_INTRINSIC_COST` and the per-frame costs (as leanPCS's reports do), and EIP-7976's floor applies (64 gas a
-//! byte of every frame's data). Two pricings of the PCS claims:
+//! byte of every frame's data). Three pricings:
 //!
 //! - **main draft** (the leanPCS EIP draft at the pinned commit): the frame of PCS claims (a scheme byte, then 32 bytes a claim) is
 //!   data of the transaction, and `pcs_gas = 5,000 + 1,000 c` is added to both the standard gas and the floor;
 //! - **leanPCS PR #15** (a leanPCS PR, open at the pinned commit, moving claims into an EIP-8141 proof frame): `PCS_STATEMENT_GAS = 60,000` added to
 //!   both, the frame of claims' bytes not counted. Its constants are provisional and the proof frame's own bytes are
 //!   not modelled here: an approximation.
+//! - **EIP-8141 proof frame** (ethereum/EIPs commit 8f98797088; Proof Frames, Gas Accounting): the contract as a proof
+//!   frame's verifier, `data = key ‖ msg ‖ proof`; the frame pays its whole `limits.execution`, here the cold access
+//!   (2,600) plus the ordinary call's execution, an estimate; the proof's bytes count as non-zero, the floor is 64 a
+//!   byte. Bytes and execution only: the contract cannot run in a proof frame yet, and the claims are not counted.
 //!
 //! Every report names its field and `FIELD_MUL`'s price: with the 192-bit field and the draft's provisional 10 gas,
 //! the numbers are the contract's shape, not a final cost.
@@ -18,7 +22,7 @@ pub mod opcodes;
 use lpevm_codegen::{Contract, PublicInputAdapter};
 use lpevm_ir::Program;
 use lpevm_ir::format::ProofFixture;
-use lpevm_machine::{Chain, Config, PcsFrame, calldata_gas};
+use lpevm_machine::{COLD_ACCOUNT_ACCESS, Chain, Config, PcsFrame, calldata_gas};
 use serde::{Deserialize, Serialize};
 
 /// The main draft's PCS gas: `5,000` if the transaction has claims, and `1,000` a claim.
@@ -31,7 +35,7 @@ pub const PCS_STATEMENT_GAS: u64 = 60_000;
 
 /// A transaction's gas: the standard (calldata at 16/4, execution, PCS gas), the floor (64 a byte, PCS gas), and the
 /// larger, which it pays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TxGas {
     pub standard: u64,
     pub floor: u64,
@@ -64,6 +68,24 @@ pub fn tx_pr15(calldata: &[u8], execution: u64) -> TxGas {
         calldata_gas(calldata) + execution + PCS_STATEMENT_GAS,
         64 * calldata.len() as u64 + PCS_STATEMENT_GAS,
     )
+}
+
+/// EIP-8141 pricing of the contract as the verifier of a proof frame (see the crate's documentation): a proof frame of
+/// `data = key ‖ msg ‖ proof` and the execution gas limit `execution_limit`, charged in full.
+pub fn tx_proof_frame(key: &[u8; 32], msg: &[u8; 32], proof: &[u8], execution_limit: u64) -> TxGas {
+    let claim = [&key[..], &msg[..]].concat();
+    TxGas::of(
+        calldata_gas(&claim) + 16 * proof.len() as u64 + execution_limit,
+        64 * (claim.len() + proof.len()) as u64,
+    )
+}
+
+/// The proof of the contract's proof frame: the calldata less the frame index, and less the public input, which is
+/// the frame's `msg`, with the `raw` adapter (`key` is the code's Keccak-256).
+pub fn proof_frame_proof(adapter: &dyn PublicInputAdapter, calldata: &[u8]) -> Vec<u8> {
+    assert!(!calldata.is_empty(), "calldata ends with the frame index");
+    let skip = if adapter.name() == "raw" { 32 } else { 0 };
+    calldata[skip..calldata.len() - 1].to_vec()
 }
 
 /// A legacy transaction (a deployment): its base, then the larger of the calldata at the standard rate plus the
@@ -116,6 +138,9 @@ pub struct Report {
     pub public_input: String,
     pub code_bytes: usize,
     pub max_code_bytes: usize,
+    // Defaults, so that a baseline report from before these fields still reads.
+    #[serde(default)]
+    pub max_init_code_bytes: usize,
     pub calldata_bytes: usize,
     pub calldata_zero_bytes: usize,
     pub stream_bytes: usize,
@@ -135,6 +160,13 @@ pub struct Report {
     pub tx_main_without_frame: TxGas,
     pub tx_main: TxGas,
     pub tx_pr15: TxGas,
+    /// The proof frame's `data` length and execution gas limit, and its pricing.
+    #[serde(default)]
+    pub proof_frame_bytes: usize,
+    #[serde(default)]
+    pub proof_frame_execution_limit: u64,
+    #[serde(default)]
+    pub tx_proof_frame: TxGas,
     pub deployment: Deployment,
     pub oracle: Option<OracleGas>,
 }
@@ -183,6 +215,9 @@ pub fn report(
     assert_eq!(deployer.code(address), contract.code);
 
     let frame_data = frame.data();
+    let key = lpevm_ir::keccak256(&contract.code);
+    let proof_bytes = proof_frame_proof(adapter, &calldata);
+    let limit = COLD_ACCOUNT_ACCESS + outcome.execution;
     let s = &contract.stats;
     Report {
         name: name.to_string(),
@@ -191,6 +226,7 @@ pub fn report(
         public_input: adapter.name().to_string(),
         code_bytes: contract.code.len(),
         max_code_bytes: lpevm_codegen::MAX_CODE,
+        max_init_code_bytes: lpevm_codegen::MAX_INIT_CODE,
         calldata_bytes: calldata.len(),
         calldata_zero_bytes: calldata.iter().filter(|&&b| b == 0).count(),
         stream_bytes: proof.stream.0.len(),
@@ -210,6 +246,9 @@ pub fn report(
         tx_main_without_frame: tx_main(&calldata, outcome.execution, &[], 0),
         tx_main: tx_main(&calldata, outcome.execution, &frame_data, proof.frame.len()),
         tx_pr15: tx_pr15(&calldata, outcome.execution),
+        proof_frame_bytes: 64 + proof_bytes.len(),
+        proof_frame_execution_limit: limit,
+        tx_proof_frame: tx_proof_frame(&key, &proof.public_input.0, &proof_bytes, limit),
         deployment: Deployment {
             code_bytes: contract.code.len(),
             init_code_bytes: init.len(),
@@ -293,14 +332,28 @@ impl Report {
             ),
         ));
         line(row(
+            "tx, EIP-8141 proof frame (contract verifier; bytes and execution only)",
+            format!(
+                "data {} B, `limits.execution` {}: standard {} / floor {} → **{}**",
+                self.proof_frame_bytes,
+                self.proof_frame_execution_limit,
+                self.tx_proof_frame.standard,
+                self.tx_proof_frame.floor,
+                self.tx_proof_frame.total
+            ),
+        ));
+        line(row(
             "code",
             format!("{} B of {} (EIP-170)", self.code_bytes, self.max_code_bytes),
         ));
         line(row(
             "deployment",
             format!(
-                "init code {} B; execution {}; tx {} (base and EIP-7976 floor included)",
-                self.deployment.init_code_bytes, self.deployment.execution, self.deployment.tx
+                "init code {} B of {} (EIP-3860); execution {}; tx {} (base and EIP-7976 floor included)",
+                self.deployment.init_code_bytes,
+                self.max_init_code_bytes,
+                self.deployment.execution,
+                self.deployment.tx
             ),
         ));
         line(row(
@@ -357,6 +410,21 @@ pub struct Thresholds {
 /// The bounds `report` breaks against `thresholds` and the `baseline` report.
 pub fn check(report: &Report, baseline: &Report, thresholds: &Thresholds) -> Vec<String> {
     let mut broken = Vec::new();
+    // A pure-context verifier can call precompiles only, no library: it is one contract, under both limits.
+    if report.code_bytes > lpevm_codegen::MAX_CODE {
+        broken.push(format!(
+            "runtime code {} B > EIP-170's {}",
+            report.code_bytes,
+            lpevm_codegen::MAX_CODE
+        ));
+    }
+    if report.deployment.init_code_bytes > lpevm_codegen::MAX_INIT_CODE {
+        broken.push(format!(
+            "init code {} B > EIP-3860's {}",
+            report.deployment.init_code_bytes,
+            lpevm_codegen::MAX_INIT_CODE
+        ));
+    }
     if report.execution > thresholds.execution_max {
         broken.push(format!("execution {} > {}", report.execution, thresholds.execution_max));
     }
@@ -384,4 +452,49 @@ pub fn check(report: &Report, baseline: &Report, thresholds: &Thresholds) -> Vec
         broken.push(format!("{:+.2}% against the oracle", o.delta_percent));
     }
     broken
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn committed() -> (Report, Thresholds) {
+        let report = serde_json::from_str(include_str!("../../../gas/pi2-reference.json")).unwrap();
+        let mut t: std::collections::BTreeMap<String, Thresholds> =
+            serde_json::from_str(include_str!("../../../gas/thresholds.json")).unwrap();
+        (report, t.remove("pi2-reference").unwrap())
+    }
+
+    /// EIP-170's and EIP-3860's limits hold whatever the thresholds allow.
+    #[test]
+    fn the_size_limits_are_enforced() {
+        let (report, mut t) = committed();
+        t.code_bytes_max = usize::MAX;
+        assert!(check(&report, &report, &t).is_empty());
+        let mut big = report.clone();
+        big.code_bytes = lpevm_codegen::MAX_CODE;
+        big.deployment.init_code_bytes = lpevm_codegen::MAX_INIT_CODE;
+        assert!(check(&big, &big, &t).is_empty(), "at the limits");
+        big.code_bytes += 1;
+        let broken = check(&big, &big, &t);
+        assert!(broken.len() == 1 && broken[0].contains("EIP-170"), "{broken:?}");
+        big.code_bytes -= 1;
+        big.deployment.init_code_bytes += 1;
+        let broken = check(&big, &big, &t);
+        assert!(broken.len() == 1 && broken[0].contains("EIP-3860"), "{broken:?}");
+    }
+
+    /// The proof frame's pricing: `key ‖ msg` at the standard rate, the proof as all non-zero, the limit in full; the
+    /// floor 64 a byte of the data.
+    #[test]
+    fn proof_frame_pricing() {
+        let mut key = [1u8; 32];
+        key[0] = 0;
+        let proof = [0u8, 0, 7];
+        let g = tx_proof_frame(&key, &[0; 32], &proof, 5_000);
+        assert_eq!(g.standard, (4 + 31 * 16) + 32 * 4 + 3 * 16 + 5_000);
+        assert_eq!(g.floor, 64 * 67);
+        assert_eq!(g.total, g.standard.max(g.floor));
+        assert_eq!(proof_frame_proof(&lpevm_codegen::Raw, &[9; 40]), vec![9; 7]);
+    }
 }

@@ -5,6 +5,7 @@
   "public_input": "raw",
   "code_bytes": 14278,
   "max_code_bytes": 24576,
+  "max_init_code_bytes": 49152,
   "calldata_bytes": 577,
   "calldata_zero_bytes": 4,
   "stream_bytes": 544,
@@ -243,6 +244,13 @@
     "standard": 100363,
     "floor": 96928,
     "total": 100363
+  },
+  "proof_frame_bytes": 608,
+  "proof_frame_execution_limit": 33779,
+  "tx_proof_frame": {
+    "standard": 43507,
+    "floor": 38912,
+    "total": 43507
   },
   "deployment": {
     "code_bytes": 14278,
