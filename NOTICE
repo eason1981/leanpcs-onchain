@@ -8,3 +8,7 @@ leanPCS's licences name its copyright holders as follows, and those notices appl
 - MIT: "Copyright (c) 2026 leanEthereum", under the MIT licence's terms (the text in LICENSE-MIT);
 - Apache-2.0: "Copyright 2026 Succinct Labs, Benedikt Bunz, and William Wang", under the Apache License 2.0 (the text
   in LICENSE-APACHE).
+
+The reference instance, fixtures/pi2-reference, is derived from leanPCS's data at the same commit: π1's proof and PCS
+claims from its test vector crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt, and, in oracle.json, the
+bytecode of leanPCS's own π2 contract. contracts/ and gas/ are generated from it by this toolbox.
