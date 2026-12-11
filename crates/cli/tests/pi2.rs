@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use lpevm_cli::Fixture;
 use lpevm_codegen::{Options, PublicInputAdapter, Raw, StatementRootBinding, compile};
 use lpevm_ir::eval::{Inputs, evaluate};
-use lpevm_ir::{Ending, Word, keccak256};
+use lpevm_ir::{Ending, Node, Word, keccak256};
 use lpevm_machine::{Config, Frame, PcsFrame};
 use sha2::{Digest, Sha256};
 
@@ -226,6 +226,30 @@ fn accepts_the_proof_and_matches_the_oracle() {
             adapter.name(),
             deployed as i64 - ours as i64
         );
+    }
+}
+
+/// No field element is read as a padded word whose extra bits nothing binds (the `MULFIELD` draft's rule on
+/// non-canonical high bits): in each program, every stream read is at most an element wide (the compiler shifts the
+/// rest of its word out) and the transcript absorbs the whole stream, in order.
+#[test]
+fn elements_are_read_at_their_width_and_the_stream_is_absorbed() {
+    for (name, f) in fixtures() {
+        let p = &f.program;
+        let mut absorbed = 0;
+        for (at, node) in p.nodes.iter().enumerate() {
+            match *node {
+                Node::Input { len, .. } => {
+                    assert!(len as usize <= p.field.bytes(), "{name}: input {at} of {len} bytes")
+                }
+                Node::Absorb { from, to, .. } => {
+                    assert_eq!(from, absorbed, "{name}: absorb {at}");
+                    absorbed = to;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(absorbed, p.stream_len, "{name}: the stream absorbed");
     }
 }
 

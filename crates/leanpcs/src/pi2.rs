@@ -15,7 +15,7 @@ use lpevm_ir::hex::B32;
 use crate::{Entry, Unsupported, UpEnding, from_graph};
 
 /// The pinned leanPCS commit.
-pub const LEANPCS_REV: &str = "38432076ad4b8154f427f4e0eb851e8f799d8dc3";
+pub const LEANPCS_REV: &str = "053995903ac65b735b85cfc891de23bec009efa4";
 
 /// How π2's contract is entered: π2's transcript name, the instance's IV, the stream's length, π1's claims hashed in
 /// the circuit read from the frame.

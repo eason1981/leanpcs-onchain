@@ -8,8 +8,9 @@
 //! there for its reader, one read again is also kept in a memory slot, which is reused after its last read. Of the two
 //! operands of a sum or a product the deeper is computed first, so the other is computed above one word, not many.
 //! The code then checks what the verifier requires (zero, nonzero), writes the claims' fields once each, and checks
-//! that the transaction's frame of PCS claims declares each claim (the leanPCS EIP draft: `PCS_SCHEME`, then each
-//! claim's Keccak-256, read with EIP-8141's `FRAMEDATALOAD`), and returns the word 1. Any failed check reverts.
+//! that the transaction's frame of PCS claims declares each claim (the leanPCS EIP draft before its PR #15:
+//! `PCS_SCHEME`, then each claim's Keccak-256, read with EIP-8141's `FRAMEDATALOAD`), and returns the word 1. Any
+//! failed check reverts.
 //!
 //! The public input comes through a [`PublicInputAdapter`]. The differential tests check these contracts against
 //! leanPCS's own compiler.

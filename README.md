@@ -10,7 +10,8 @@ An on-chain verifier generator for proof systems over binary fields that use
 into EVM contracts. A verifier written once over a symbolic scalar is run on a recorder; the recorded graph (this
 toolbox's IR) is compiled to one straight-line EVM contract, run on a test EVM, and measured. The contract runs the
 verifier's interactive part (the PIOP) and checks that the transaction declares the PCS claims it reduces to, as the
-leanPCS EIP drafts specify; the claims' openings are left to a protocol-level aggregated proof.
+leanPCS EIP draft specified before its PR #15 (see Limitations); the claims' openings are left to a protocol-level
+aggregated proof.
 
 The tool is called `lpevm`: the command line and every crate (`lpevm-*`) carry that name.
 
@@ -39,8 +40,10 @@ The reference instance works end to end: **π2** over leanPCS's own reference π
   of the calldata, the claims and the frame) finds ours and leanPCS's contract accepting and rejecting alike;
 - leanPCS's own contract for the same instance (its `evm_link`, the differential oracle) accepts and rejects exactly the
   same calldata and frames, on both test machines; its execution is 31,212 gas, ours 31,179 (−0.11%; CI's bound is
-  15%), and the transaction under the main draft's pricing is 63,328 for both, the figure leanPCS reports. Priced as
-  the verifier of an EIP-8141 proof frame (its bytes and its execution only; see `crates/gas`), ours is 43,507. For π2 the
+  15%), and the transaction under the pre-#15 draft's pricing is 63,328 for both, the figure leanPCS reported at
+  38432076. Priced as the verifier of an EIP-8141 proof frame (its bytes and its execution only; see `crates/gas`), ours
+  is 43,507; under the merged draft (leanPCS 05399590: that frame, an 84-byte header and `PCS_STATEMENT_GAS`), an
+  estimate, 104,851. For π2 the
   oracle is the bytecode the export wrote into `oracle.json` (CI does not re-prove π2; the toy differential test in
   `crates/leanpcs` does compile with leanPCS on every run);
 - the gas report is in [`gas/pi2-reference.md`](gas/pi2-reference.md).
@@ -56,6 +59,11 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
   `APPROVE` `0xaa` and `TXPARAM` through `HASCLAIM` `0xb0`–`0xb4` (at ethereum/EIPs commit 8f98797088), and the frame
   modes and scheme byte the contracts check (`4`, `3`, `0x12`). Drafts renumber; the contracts embed these values, so
   a renumbering means recompiling them.
+- **The contract's ending is the pre-#15 draft's.** It checks that a dependency frame of scheme `0x12` declares its
+  claims, then returns 1, as the leanPCS EIP draft specified at 38432076 and as leanPCS's own contract (the
+  differential oracle) still does. The draft since leanPCS PR #15 (05399590, the pin) has no scheme byte: the PIOP
+  contract runs in a leanPCS proof frame, under the protocol verifier `LEANPCS_VERIFIER`, and returns the hash of its
+  claims. That ending waits for leanPCS's own contract to move, so that it keeps a differential oracle.
 - **The contract does not verify the claims' openings.** It checks that the transaction declares them; proving them is
   the protocol-level aggregated proof's job.
 - **The 192-bit field (E192) now, the 128-bit one (E128) later.** The drafts specify a 128-bit field with two
@@ -83,7 +91,7 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
 | `crates/cli` | `lpevm`: `compile`, `interface`, `verify`, `report`, `check-gas`; the end-to-end tests |
 | `crates/leanpcs` | the adapter: leanPCS's recorded graphs (π2 among them) translated into the IR; leanPCS's own contract as the oracle |
 
-leanPCS is pinned once, in the workspace's `Cargo.toml`, at `38432076ad4b8154f427f4e0eb851e8f799d8dc3`. Only the adapter
+leanPCS is pinned once, in the workspace's `Cargo.toml`, at `053995903ac65b735b85cfc891de23bec009efa4`. Only the adapter
 crate depends on it; two others (`cli`, `field`) use it as a dev-dependency, for the differential tests.
 
 ## Formats
@@ -127,7 +135,7 @@ the tree only, so the hook is the one guard on history.
 
 1. Export the four files (above) with the prover's own tooling, outside this repository, into `fixtures/<name>/`. The
    reference instance's export, from a leanPCS checkout at the pinned commit (`git clone
-   https://github.com/leanEthereum/leanPCS && git -C leanPCS checkout 38432076ad4b8154f427f4e0eb851e8f799d8dc3`; the
+   https://github.com/leanEthereum/leanPCS && git -C leanPCS checkout 053995903ac65b735b85cfc891de23bec009efa4`; the
    export refuses any other vector) and about 12 GB of memory:
    `cargo run --release -p lpevm-leanpcs --example export_reference_pi2 -- <leanPCS>/crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt fixtures/pi2-reference`.
 2. `scripts/deny-list.sh fixtures/<name>/*.json`, then `(cd fixtures && shasum -a 256 */*.json > SHA256SUMS)`.

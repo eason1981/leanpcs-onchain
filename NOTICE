@@ -9,6 +9,7 @@ leanPCS's licences name its copyright holders as follows, and those notices appl
 - Apache-2.0: "Copyright 2026 Succinct Labs, Benedikt Bunz, and William Wang", under the Apache License 2.0 (the text
   in LICENSE-APACHE).
 
-The reference instance, fixtures/pi2-reference, is derived from leanPCS's data at the same commit: π1's proof and PCS
+The reference instance, fixtures/pi2-reference, is derived from leanPCS's data at the pinned commit,
+053995903ac65b735b85cfc891de23bec009efa4 (the data is unchanged since the commit above): π1's proof and PCS
 claims from its test vector crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt, and, in oracle.json, the
 bytecode of leanPCS's own π2 contract. contracts/ and gas/ are generated from it by this toolbox.

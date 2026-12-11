@@ -2,17 +2,29 @@
 //!
 //! **Pricings.** A verifying call is an EIP-8141 frame transaction; its gas is computed without
 //! `FRAME_TX_INTRINSIC_COST` and the per-frame costs (as leanPCS's reports do), and EIP-7976's floor applies (64 gas a
-//! byte of every frame's data). Three pricings:
+//! byte of every frame's data). Four pricings:
 //!
-//! - **main draft** (the leanPCS EIP draft at the pinned commit): the frame of PCS claims (a scheme byte, then 32 bytes a claim) is
-//!   data of the transaction, and `pcs_gas = 5,000 + 1,000 c` is added to both the standard gas and the floor;
-//! - **leanPCS PR #15** (a leanPCS PR, open at the pinned commit, moving claims into an EIP-8141 proof frame): `PCS_STATEMENT_GAS = 60,000` added to
-//!   both, the frame of claims' bytes not counted. Its constants are provisional and the proof frame's own bytes are
-//!   not modelled here: an approximation.
+//! - **pre-#15 draft** (the leanPCS EIP draft at leanPCS commit 38432076, superseded upstream by leanPCS PR #15; kept
+//!   because leanPCS's own contract, the differential oracle, still has this shape): the frame of PCS claims (a scheme
+//!   byte, then 32 bytes a claim) is data of the transaction, and `pcs_gas = 5,000 + 1,000 c` is added to both the
+//!   standard gas and the floor;
+//! - **ordinary call and `PCS_STATEMENT_GAS`** (an early approximation of leanPCS PR #15, before it was merged): the
+//!   ordinary call's pricing with `PCS_STATEMENT_GAS = 60,000` added to both, the frame of claims' bytes not counted;
 //! - **EIP-8141 proof frame** (ethereum/EIPs commit 8f98797088; Proof Frames, Gas Accounting): the contract as a proof
 //!   frame's verifier, `data = key ‖ msg ‖ proof`; the frame pays its whole `limits.execution`, here the cold access
 //!   (2,600) plus the ordinary call's execution, an estimate; the proof's bytes count as non-zero, the floor is 64 a
-//!   byte. Bytes and execution only: the contract cannot run in a proof frame yet, and the claims are not counted.
+//!   byte. Bytes and execution only: the contract cannot run in a proof frame yet (its ending reads the frame of
+//!   claims), and the claims are not counted;
+//! - **merged design** (the leanPCS EIP draft at leanPCS commit 05399590, PR #15 merged), an estimate: a leanPCS proof
+//!   frame, whose proof is `statement ‖ piop ‖ piop_key ‖ transcript` (32, 20 and 32 bytes, then the transcript), and
+//!   whose verifier `LEANPCS_VERIFIER` runs the PIOP contract in the pure context after charging the cold access. It
+//!   is the proof-frame pricing above with the 84 bytes of that header added to the proof, and `PCS_STATEMENT_GAS`,
+//!   which the frame adds to EIP-8288's `dependency_proof_gas`, added to both the standard gas and the floor (an
+//!   assumption, as in the approximation above: the draft does not say whether the floor includes it). The transcript
+//!   is taken as this contract's proof and the execution as its ordinary call's: a PIOP that returns its statement,
+//!   rather than checking a frame of claims, would differ; the verifier's own `keccak256(piop ‖ piop_key)` check is
+//!   unpriced in the draft and not counted.
+//!   `PCS_VERIFY_GAS` (30,000) is a mempool budget, not transaction gas, and is not counted.
 //!
 //! Every report names its field and `FIELD_MUL`'s price: with the 192-bit field and the draft's provisional 10 gas,
 //! the numbers are the contract's shape, not a final cost.
@@ -25,13 +37,19 @@ use lpevm_ir::format::ProofFixture;
 use lpevm_machine::{COLD_ACCOUNT_ACCESS, Chain, Config, PcsFrame, calldata_gas};
 use serde::{Deserialize, Serialize};
 
-/// The main draft's PCS gas: `5,000` if the transaction has claims, and `1,000` a claim.
+/// The pre-#15 draft's PCS gas: `5,000` if the transaction has claims, and `1,000` a claim.
 pub fn pcs_gas_main(claims: usize) -> u64 {
     if claims == 0 { 0 } else { 5_000 + 1_000 * claims as u64 }
 }
 
-/// PR #15's `PCS_STATEMENT_GAS` (provisional).
+/// The merged draft's `PCS_STATEMENT_GAS` (provisional), a leanPCS proof frame's share of `dependency_proof_gas`.
 pub const PCS_STATEMENT_GAS: u64 = 60_000;
+
+/// The merged draft's `PCS_VERIFY_GAS` (provisional): a mempool budget per statement, not transaction gas.
+pub const PCS_VERIFY_GAS: u64 = 30_000;
+
+/// The header of a leanPCS proof frame's proof, before the transcript: `statement` (32), `piop` (20), `piop_key` (32).
+pub const LEANPCS_PROOF_HEADER: usize = 32 + 20 + 32;
 
 /// A transaction's gas: the standard (calldata at 16/4, execution, PCS gas), the floor (64 a byte, PCS gas), and the
 /// larger, which it pays.
@@ -52,7 +70,7 @@ impl TxGas {
     }
 }
 
-/// Main-draft pricing of a verifying call of `calldata` and `execution`, with a frame of PCS claims of `frame_data`
+/// Pre-#15-draft pricing of a verifying call of `calldata` and `execution`, with a frame of PCS claims of `frame_data`
 /// declaring `claims` claims.
 pub fn tx_main(calldata: &[u8], execution: u64, frame_data: &[u8], claims: usize) -> TxGas {
     let pcs = pcs_gas_main(claims);
@@ -62,7 +80,8 @@ pub fn tx_main(calldata: &[u8], execution: u64, frame_data: &[u8], claims: usize
     )
 }
 
-/// PR #15 pricing (approximate, see the crate's documentation).
+/// The ordinary call's pricing with `PCS_STATEMENT_GAS` added: an early approximation of PR #15 (see the crate's
+/// documentation).
 pub fn tx_pr15(calldata: &[u8], execution: u64) -> TxGas {
     TxGas::of(
         calldata_gas(calldata) + execution + PCS_STATEMENT_GAS,
@@ -78,6 +97,16 @@ pub fn tx_proof_frame(key: &[u8; 32], msg: &[u8; 32], proof: &[u8], execution_li
         calldata_gas(&claim) + 16 * proof.len() as u64 + execution_limit,
         64 * (claim.len() + proof.len()) as u64,
     )
+}
+
+/// The merged design's pricing (an estimate, see the crate's documentation): a leanPCS proof frame of `data = key ‖
+/// msg ‖ statement ‖ piop ‖ piop_key ‖ transcript`, its execution gas limit `execution_limit` charged in full, and
+/// `PCS_STATEMENT_GAS`.
+pub fn tx_merged(key: &[u8; 32], msg: &[u8; 32], transcript: &[u8], execution_limit: u64) -> TxGas {
+    // The header's bytes are placeholders: a proof's bytes are all priced as non-zero.
+    let proof = [&[0xffu8; LEANPCS_PROOF_HEADER][..], transcript].concat();
+    let frame = tx_proof_frame(key, msg, &proof, execution_limit);
+    TxGas::of(frame.standard + PCS_STATEMENT_GAS, frame.floor + PCS_STATEMENT_GAS)
 }
 
 /// The proof of the contract's proof frame: the calldata less the frame index, and less the public input, which is
@@ -167,6 +196,11 @@ pub struct Report {
     pub proof_frame_execution_limit: u64,
     #[serde(default)]
     pub tx_proof_frame: TxGas,
+    /// The merged design's leanPCS proof frame's `data` length, and its pricing (an estimate).
+    #[serde(default)]
+    pub merged_frame_bytes: usize,
+    #[serde(default)]
+    pub tx_merged: TxGas,
     pub deployment: Deployment,
     pub oracle: Option<OracleGas>,
 }
@@ -249,6 +283,8 @@ pub fn report(
         proof_frame_bytes: 64 + proof_bytes.len(),
         proof_frame_execution_limit: limit,
         tx_proof_frame: tx_proof_frame(&key, &proof.public_input.0, &proof_bytes, limit),
+        merged_frame_bytes: 64 + LEANPCS_PROOF_HEADER + proof_bytes.len(),
+        tx_merged: tx_merged(&key, &proof.public_input.0, &proof_bytes, limit),
         deployment: Deployment {
             code_bytes: contract.code.len(),
             init_code_bytes: init.len(),
@@ -311,21 +347,21 @@ impl Report {
             ),
         ));
         line(row(
-            "tx, main draft, no frame",
+            "tx, pre-#15 draft (leanPCS 38432076, superseded), no frame",
             format!(
                 "standard {} / floor {} → **{}**",
                 self.tx_main_without_frame.standard, self.tx_main_without_frame.floor, self.tx_main_without_frame.total
             ),
         ));
         line(row(
-            "tx, main draft, with the frame and `pcs_gas`",
+            "tx, pre-#15 draft (leanPCS 38432076, superseded), with the frame and `pcs_gas`",
             format!(
                 "standard {} / floor {} → **{}**",
                 self.tx_main.standard, self.tx_main.floor, self.tx_main.total
             ),
         ));
         line(row(
-            "tx, leanPCS PR #15 (approximate)",
+            "tx, ordinary call + `PCS_STATEMENT_GAS` (an early approximation of leanPCS PR #15)",
             format!(
                 "standard {} / floor {} → **{}**",
                 self.tx_pr15.standard, self.tx_pr15.floor, self.tx_pr15.total
@@ -340,6 +376,20 @@ impl Report {
                 self.tx_proof_frame.standard,
                 self.tx_proof_frame.floor,
                 self.tx_proof_frame.total
+            ),
+        ));
+        line(row(
+            "tx, merged design (leanPCS 05399590; estimate: proof frame + 84 B header + `PCS_STATEMENT_GAS`)",
+            format!(
+                "data {} B, `limits.execution` {}, `PCS_STATEMENT_GAS` {}: standard {} / floor {} → **{}** \
+                 (`PCS_VERIFY_GAS` {}, mempool only, not counted)",
+                self.merged_frame_bytes,
+                self.proof_frame_execution_limit,
+                PCS_STATEMENT_GAS,
+                self.tx_merged.standard,
+                self.tx_merged.floor,
+                self.tx_merged.total,
+                PCS_VERIFY_GAS
             ),
         ));
         line(row(
@@ -430,7 +480,7 @@ pub fn check(report: &Report, baseline: &Report, thresholds: &Thresholds) -> Vec
     }
     if report.tx_main.total > thresholds.tx_main_max {
         broken.push(format!(
-            "main-draft tx {} > {}",
+            "pre-#15-draft tx {} > {}",
             report.tx_main.total, thresholds.tx_main_max
         ));
     }
@@ -496,5 +546,17 @@ mod tests {
         assert_eq!(g.floor, 64 * 67);
         assert_eq!(g.total, g.standard.max(g.floor));
         assert_eq!(proof_frame_proof(&lpevm_codegen::Raw, &[9; 40]), vec![9; 7]);
+    }
+
+    /// The merged design's pricing: the proof-frame pricing with the 84-byte header as non-zero bytes, and
+    /// `PCS_STATEMENT_GAS` on both sides.
+    #[test]
+    fn merged_pricing() {
+        let (key, msg, transcript) = ([1u8; 32], [2u8; 32], [0u8, 0, 7]);
+        let frame = tx_proof_frame(&key, &msg, &transcript, 5_000);
+        let g = tx_merged(&key, &msg, &transcript, 5_000);
+        assert_eq!(g.standard, frame.standard + 84 * 16 + PCS_STATEMENT_GAS);
+        assert_eq!(g.floor, frame.floor + 84 * 64 + PCS_STATEMENT_GAS);
+        assert_eq!(g.total, g.standard.max(g.floor));
     }
 }
