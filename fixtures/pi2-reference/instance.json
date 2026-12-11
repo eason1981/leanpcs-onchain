@@ -1,7 +1,7 @@
 {
   "format": "leanpcs-onchain/instance",
   "version": 1,
-  "sha256": "7ef2459aefc9cbf16925848dceab8f16ed170fd170ccac2046b1dd335fe9871d",
+  "sha256": "39dee2f5ed1d5f2a5bc2326dfad8dc1b221969c0a01f183779d90864e9064ce6",
   "body": {
     "description": "leanPCS's pi2 over its reference pi1-rec4 proof (vector keccak128_rec4: the Keccak VM, 128 signatures)",
     "field": "gf2_192",
@@ -9,7 +9,7 @@
     "public_input": "raw",
     "declared_claims": 7,
     "params": {
-      "leanpcs_rev": "38432076ad4b8154f427f4e0eb851e8f799d8dc3",
+      "leanpcs_rev": "053995903ac65b735b85cfc891de23bec009efa4",
       "pi2_log_n": "24",
       "stream_bytes": "544",
       "transcript_name": "leanvm-rec-pi2v4",

@@ -83,7 +83,7 @@ and `FIELD_MUL` is priced at the drafts' provisional 10 gas.
 | `crates/cli` | `lpevm`: `compile`, `interface`, `verify`, `report`, `check-gas`; the end-to-end tests |
 | `crates/leanpcs` | the adapter: leanPCS's recorded graphs (π2 among them) translated into the IR; leanPCS's own contract as the oracle |
 
-leanPCS is pinned once, in the workspace's `Cargo.toml`, at `38432076ad4b8154f427f4e0eb851e8f799d8dc3`. Only the adapter
+leanPCS is pinned once, in the workspace's `Cargo.toml`, at `053995903ac65b735b85cfc891de23bec009efa4`. Only the adapter
 crate depends on it; two others (`cli`, `field`) use it as a dev-dependency, for the differential tests.
 
 ## Formats
@@ -127,7 +127,7 @@ the tree only, so the hook is the one guard on history.
 
 1. Export the four files (above) with the prover's own tooling, outside this repository, into `fixtures/<name>/`. The
    reference instance's export, from a leanPCS checkout at the pinned commit (`git clone
-   https://github.com/leanEthereum/leanPCS && git -C leanPCS checkout 38432076ad4b8154f427f4e0eb851e8f799d8dc3`; the
+   https://github.com/leanEthereum/leanPCS && git -C leanPCS checkout 053995903ac65b735b85cfc891de23bec009efa4`; the
    export refuses any other vector) and about 12 GB of memory:
    `cargo run --release -p lpevm-leanpcs --example export_reference_pi2 -- <leanPCS>/crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt fixtures/pi2-reference`.
 2. `scripts/deny-list.sh fixtures/<name>/*.json`, then `(cd fixtures && shasum -a 256 */*.json > SHA256SUMS)`.

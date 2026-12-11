@@ -32,12 +32,12 @@ revm = { version = "27.1.0", default-features = false, features = ["std"] }
 # two others (`cli`, `field`) use it as a dev-dependency, for the differential tests. Change the rev here alone (and
 # `LEANPCS_REV` in `crates/leanpcs`, which a test checks against `Cargo.lock`), then re-export the fixtures and
 # refresh the gas reports (README: "Adding or refreshing an instance").
-evm_link = { git = "https://github.com/leanEthereum/leanPCS", rev = "38432076ad4b8154f427f4e0eb851e8f799d8dc3" }
-leanvm_statement = { git = "https://github.com/leanEthereum/leanPCS", rev = "38432076ad4b8154f427f4e0eb851e8f799d8dc3" }
-leanvm_rec = { git = "https://github.com/leanEthereum/leanPCS", rev = "38432076ad4b8154f427f4e0eb851e8f799d8dc3" }
-leanvm_univariate = { git = "https://github.com/leanEthereum/leanPCS", rev = "38432076ad4b8154f427f4e0eb851e8f799d8dc3" }
-pcs_claim = { git = "https://github.com/leanEthereum/leanPCS", rev = "38432076ad4b8154f427f4e0eb851e8f799d8dc3" }
-primitives = { git = "https://github.com/leanEthereum/leanPCS", rev = "38432076ad4b8154f427f4e0eb851e8f799d8dc3" }
+evm_link = { git = "https://github.com/leanEthereum/leanPCS", rev = "053995903ac65b735b85cfc891de23bec009efa4" }
+leanvm_statement = { git = "https://github.com/leanEthereum/leanPCS", rev = "053995903ac65b735b85cfc891de23bec009efa4" }
+leanvm_rec = { git = "https://github.com/leanEthereum/leanPCS", rev = "053995903ac65b735b85cfc891de23bec009efa4" }
+leanvm_univariate = { git = "https://github.com/leanEthereum/leanPCS", rev = "053995903ac65b735b85cfc891de23bec009efa4" }
+pcs_claim = { git = "https://github.com/leanEthereum/leanPCS", rev = "053995903ac65b735b85cfc891de23bec009efa4" }
+primitives = { git = "https://github.com/leanEthereum/leanPCS", rev = "053995903ac65b735b85cfc891de23bec009efa4" }
 
 [profile.test]
 opt-level = 3

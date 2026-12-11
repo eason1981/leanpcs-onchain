@@ -1168,7 +1168,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 [[package]]
 name = "evm_link"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "primitives",
  "revm",
@@ -1209,7 +1209,7 @@ dependencies = [
 [[package]]
 name = "fiat_shamir"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "parallel",
  "primitives",
@@ -1247,7 +1247,7 @@ dependencies = [
 [[package]]
 name = "flock"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "parallel",
  "pcs",
@@ -1348,7 +1348,7 @@ dependencies = [
 [[package]]
 name = "gf2_linear"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "primitives",
 ]
@@ -1727,7 +1727,7 @@ checksum = "a4933f3f57a8e9d9da04db23fb153356ecaf00cbd14aee46279c33dc80925c37"
 [[package]]
 name = "leanvm_rec"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "evm_link",
  "fiat_shamir",
@@ -1744,7 +1744,7 @@ dependencies = [
 [[package]]
 name = "leanvm_statement"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "evm_link",
  "primitives",
@@ -1754,7 +1754,7 @@ dependencies = [
 [[package]]
 name = "leanvm_univariate"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "evm_link",
  "fiat_shamir",
@@ -2066,7 +2066,7 @@ dependencies = [
 [[package]]
 name = "parallel"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "libc",
 ]
@@ -2108,7 +2108,7 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 [[package]]
 name = "pcs"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "fiat_shamir",
  "parallel",
@@ -2119,7 +2119,7 @@ dependencies = [
 [[package]]
 name = "pcs_claim"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "evm_link",
  "fiat_shamir",
@@ -2261,7 +2261,7 @@ dependencies = [
 [[package]]
 name = "primitives"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "parallel",
  "serde",
@@ -2323,7 +2323,7 @@ dependencies = [
 [[package]]
 name = "quotient"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 dependencies = [
  "fiat_shamir",
  "parallel",
@@ -3294,7 +3294,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 [[package]]
 name = "verifier"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=38432076ad4b8154f427f4e0eb851e8f799d8dc3#38432076ad4b8154f427f4e0eb851e8f799d8dc3"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
 
 [[package]]
 name = "version_check"
