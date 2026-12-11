@@ -7,10 +7,11 @@ Field GF(2^192) = GF(2^64)[y]/(y^3+y+1), GF(2^64) = GF(2)[x]/(x^64+x^4+x^3+x+1);
 | execution | 31179 |
 | calldata | 577 B (4 zero; stream 544 B): 9184 gas standard, 36928 floor |
 | frame of PCS claims | 7 claims declared, 225 B; 4 checked by the contract |
-| tx, main draft, no frame | standard 40363 / floor 36928 → **40363** |
-| tx, main draft, with the frame and `pcs_gas` | standard 55963 / floor 63328 → **63328** |
-| tx, leanPCS PR #15 (approximate) | standard 100363 / floor 96928 → **100363** |
+| tx, pre-#15 draft (leanPCS 38432076, superseded), no frame | standard 40363 / floor 36928 → **40363** |
+| tx, pre-#15 draft (leanPCS 38432076, superseded), with the frame and `pcs_gas` | standard 55963 / floor 63328 → **63328** |
+| tx, ordinary call + `PCS_STATEMENT_GAS` (an early approximation of leanPCS PR #15) | standard 100363 / floor 96928 → **100363** |
 | tx, EIP-8141 proof frame (contract verifier; bytes and execution only) | data 608 B, `limits.execution` 33779: standard 43507 / floor 38912 → **43507** |
+| tx, merged design (leanPCS 05399590; estimate: proof frame + 84 B header + `PCS_STATEMENT_GAS`) | data 692 B, `limits.execution` 33779, `PCS_STATEMENT_GAS` 60000: standard 104851 / floor 104288 → **104851** (`PCS_VERIFY_GAS` 30000, mempool only, not counted) |
 | code | 14278 B of 24576 (EIP-170) |
 | deployment | init code 14302 B of 49152 (EIP-3860); execution 2891597; tx 3136293 (base and EIP-7976 floor included) |
 | IR nodes computed | 798 products, 851 sums, 6 transcript and adapter hashes, 1 verifier check(s); memory 548 words |

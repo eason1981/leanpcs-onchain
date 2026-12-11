@@ -78,7 +78,7 @@ pub const COLD_ACCOUNT_ACCESS: u64 = 2_600;
 pub const TX_MAX_GAS_LIMIT: u64 = 16_777_216;
 /// EIP-8141's caller of a proof frame.
 pub const ENTRY_POINT: Address = Address::with_last_byte(0xaa);
-/// The leanPCS EIP draft's scheme byte of a frame of PCS claims.
+/// The scheme byte of a frame of PCS claims, in the leanPCS EIP draft before its PR #15.
 pub const PCS_SCHEME: u8 = 0x12;
 
 /// Where [`call`] installs a contract, who calls, who deploys.

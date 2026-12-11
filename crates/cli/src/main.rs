@@ -170,7 +170,7 @@ fn main() {
             }
             if broken.is_empty() {
                 println!(
-                    "gas within thresholds: execution {}, main-draft tx {}, code {} B",
+                    "gas within thresholds: execution {}, pre-#15-draft tx {}, code {} B",
                     report.execution, report.tx_main.total, report.code_bytes
                 );
             } else {

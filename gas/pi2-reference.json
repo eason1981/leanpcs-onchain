@@ -252,6 +252,12 @@
     "floor": 38912,
     "total": 43507
   },
+  "merged_frame_bytes": 692,
+  "tx_merged": {
+    "standard": 104851,
+    "floor": 104288,
+    "total": 104851
+  },
   "deployment": {
     "code_bytes": 14278,
     "init_code_bytes": 14302,
