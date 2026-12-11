@@ -7,7 +7,8 @@
 //! `insert_instruction`:
 //!
 //! - `FIELD_MUL` (`0x1f`, the leanPCS EIP drafts' `MULFIELD`, unassigned on mainnet): pops two words, pushes the
-//!   product of their low bytes in the configured field ([`Config::field`]); its gas is [`Config::field_mul_gas`].
+//!   product of their low bytes in the configured field ([`Config::field`]); its gas is [`Config::field_mul_gas`]. It
+//!   runs in EIP-8141's pure context too, unless [`Config::field_mul_in_pure_context`] is off.
 //! - EIP-8141's `FRAMEPARAM` (`0xb3`, 2 gas): the frame's index on top, the parameter below (`0x00` its target,
 //!   `0x01` its execution gas limit, `0x02` its mode, `0x04` the length of its `data`; others halt). A frame's target
 //!   is the test's, zero by default, not the sender.
@@ -92,8 +93,8 @@ pub struct Config {
     pub field: FieldId,
     /// `FIELD_MUL`'s gas: the leanPCS EIP draft's provisional 10 by default.
     pub field_mul_gas: u64,
-    /// Whether `FIELD_MUL` runs in EIP-8141's pure context; off by default, so it halts there, as an instruction no
-    /// EIP permits yet. HOOK: leanPCS PR #15 (open) permits `MULFIELD` in the pure context; turn it on when it lands.
+    /// Whether `FIELD_MUL` runs in EIP-8141's pure context: on by default, as the `MULFIELD` draft permits it there
+    /// (leanPCS commit 05399590); off, it halts there.
     pub field_mul_in_pure_context: bool,
 }
 
@@ -102,7 +103,7 @@ impl Default for Config {
         Self {
             field: FieldId::Gf2_192,
             field_mul_gas: 10,
-            field_mul_in_pure_context: false,
+            field_mul_in_pure_context: true,
         }
     }
 }
@@ -898,7 +899,7 @@ mod tests {
         // SLOTNUM is not in Cancun, APPROVE and FRAMEDATACOPY are not emulated: they halt in an ordinary call too.
         let not_in_ordinary = [0x4b, APPROVE, 0xb2];
         let pcs = PcsFrame::default();
-        for op in PURE_FORBIDDEN.iter().cloned().flatten().chain([FIELD_MUL]) {
+        for op in PURE_FORBIDDEN.iter().cloned().flatten() {
             let code = [&[0x5f; 7][..], &[op, 0x00]].concat();
             let ordinary = call(Config::default(), &code, &[], &pcs);
             assert_eq!(
@@ -944,13 +945,13 @@ mod tests {
     }
 
     #[test]
-    fn field_mul_in_the_pure_context_is_a_hook() {
+    fn field_mul_in_the_pure_context_runs_by_default() {
         // PUSH1 3 PUSH1 2 FIELD_MUL STOP
         let code = [0x60, 3, 0x60, 2, FIELD_MUL, 0x00];
         let frame = [Frame::proof(V, KEY, MSG, &[], 100_000)];
-        assert!(chain_with(&code).prove(&frame, 0).failure.is_some(), "halts by default");
+        assert!(chain_with(&code).prove(&frame, 0).failure.is_none(), "runs by default");
         let mut chain = chain_with(&code);
-        chain.config.field_mul_in_pure_context = true;
-        assert!(chain.prove(&frame, 0).failure.is_none(), "runs when permitted");
+        chain.config.field_mul_in_pure_context = false;
+        assert!(chain.prove(&frame, 0).failure.is_some(), "halts when disabled");
     }
 }
