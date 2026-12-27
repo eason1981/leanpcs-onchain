@@ -4,10 +4,8 @@
 //! bytes zero. Addition is `XOR` of words; the product is the `FIELD_MUL` instruction, which multiplies the low bytes
 //! of its two operands and leaves the top bytes of the result zero ([`FieldId::mul_words`]).
 //!
-//! Only [`FieldId::Gf2_192`] exists today: the field leanPCS's pinned prototype commits over. The code generator and
-//! the test machine take the field as a parameter. The EIP draft's 128-bit field is more than a new variant: the draft
-//! at the pinned commit also commits with two out-of-domain answers and 16-byte elements, so the IR's claim and its
-//! encoding change with it.
+//! Only [`FieldId::Gf2_192`] exists: the field leanPCS commits over and its EIP drafts' `MULFIELD` multiplies in. The
+//! code generator and the test machine take the field as a parameter.
 
 use serde::{Deserialize, Serialize};
 
