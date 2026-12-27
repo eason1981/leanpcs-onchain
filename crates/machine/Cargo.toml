@@ -14,3 +14,4 @@ workspace = true
 [dependencies]
 lpevm-field.workspace = true
 revm.workspace = true
+keccak.workspace = true
