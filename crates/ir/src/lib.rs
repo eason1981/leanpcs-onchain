@@ -12,6 +12,7 @@
 pub mod claim;
 pub mod eval;
 pub mod format;
+pub mod hash;
 pub mod hex;
 mod program;
 mod recorder;

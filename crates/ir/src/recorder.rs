@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use lpevm_field::FieldId;
 
-use crate::hex::{B32, Bytes};
+use crate::hex::{B32, B40, Bytes};
 use crate::program::*;
 
 /// A recorded value: its node's index.
@@ -16,11 +16,11 @@ pub struct Sym(pub u32);
 /// for adapters that translate a graph already folded.
 ///
 /// The channel methods keep the transcript: [`Recorder::input`] reads the next bytes of the stream, and
-/// [`Recorder::challenge`] hashes the state with the bytes read since the last challenge.
+/// [`Recorder::challenge`] (or [`Recorder::challenges`], a wide draw) steps the chain on the bytes read since the last
+/// challenge.
 pub struct Recorder {
     field: FieldId,
     transcript: Transcript,
-    frame_reads: Vec<u8>,
     nodes: Vec<Node>,
     node_phase: Vec<u16>,
     phases: Vec<String>,
@@ -34,15 +34,15 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// A recorder for a verifier over `field`, its transcript seeded with `name` and `iv`.
-    pub fn new(field: FieldId, name: &[u8], iv: [u8; 32]) -> Self {
+    /// A recorder for a verifier over `field`, its transcript seeded with `name` (at most 32 bytes), `iv` and the
+    /// resolved claim.
+    pub fn new(field: FieldId, name: &[u8], iv: [u8; 40]) -> Self {
         Self {
             field,
             transcript: Transcript {
                 name: Bytes(name.to_vec()),
-                iv: B32(iv),
+                iv: B40(iv),
             },
-            frame_reads: Vec::new(),
             nodes: Vec::new(),
             node_phase: Vec::new(),
             phases: vec!["verifier".into()],
@@ -68,14 +68,6 @@ impl Recorder {
                 (self.phases.len() - 1) as u16
             }
         };
-    }
-
-    /// The program reads frame payload `payload` as public data: its words are [`Node::Frame`]`(j, ..)`, `j` the
-    /// index returned.
-    pub fn read_frame(&mut self, payload: u8) -> u8 {
-        assert!(self.frame_reads.len() < 256, "at most 256 frame reads");
-        self.frame_reads.push(payload);
-        (self.frame_reads.len() - 1) as u8
     }
 
     /// Record `node` as it is (no folding); equal nodes once.
@@ -165,6 +157,25 @@ impl Recorder {
         self.node(Node::Low { state: state.0, bits })
     }
 
+    /// A wide draw of `count` full challenges from one step (`1 <= count <= 5`): challenge 0, then [`Node::Wide`] 1 ..
+    /// `count - 1`.
+    pub fn challenges(&mut self, count: usize) -> Vec<Sym> {
+        assert!(
+            (1..=crate::hash::WIDE_MAX).contains(&count),
+            "one to five challenges a step"
+        );
+        let state = self.absorb();
+        let bits = self.field.bits() as u16;
+        let mut out = vec![self.node(Node::Low { state: state.0, bits })];
+        out.extend((1..count).map(|k| {
+            self.node(Node::Wide {
+                state: state.0,
+                k: k as u8,
+            })
+        }));
+        out
+    }
+
     pub fn bits(&mut self, of: Sym, shift: u8, width: u8) -> Sym {
         self.node(Node::Bits { of: of.0, shift, width })
     }
@@ -193,7 +204,6 @@ impl Recorder {
             field: self.field,
             transcript: self.transcript,
             stream_len,
-            frame_reads: self.frame_reads,
             nodes: self.nodes,
             node_phase: self.node_phase,
             phases: self.phases,
