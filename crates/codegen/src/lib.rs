@@ -1,29 +1,36 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// The scheduling and the claim packing follow leanPCS (https://github.com/leanEthereum/leanPCS, commit 38432076,
-// crates/evm_link/src/{front,assemble}.rs; Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0); the code is this
+// The scheduling and the claim packing follow leanPCS (https://github.com/leanEthereum/leanPCS, commits 38432076 and
+// 78afe640, crates/evm_link/src/{front,assemble}.rs; Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0); the code is this
 // toolbox's own, over its own IR.
 //! A recorded verifier ([`lpevm_ir::Program`]) compiled to one straight-line EVM contract: the `FIELD_MUL` backend.
+//!
+//! The contract is the PIOP contract of a leanPCS proof frame (the leanPCS EIP draft): `LEANPCS_VERIFIER` runs it in
+//! EIP-8141's pure context on the frame's resolved claim and transcript, and accepts the frame if it returns exactly
+//! the frame's statement.
 //!
 //! The code computes each value where it is first needed, from its operands on the stack: a value read once stays
 //! there for its reader, one read again is also kept in a memory slot, which is reused after its last read. Of the two
 //! operands of a sum or a product the deeper is computed first, so the other is computed above one word, not many.
-//! The code then checks what the verifier requires (zero, nonzero), writes the claims' fields once each, and checks
-//! that the transaction's frame of PCS claims declares each claim (the leanPCS EIP draft before its PR #15:
-//! `PCS_SCHEME`, then each claim's Keccak-256, read with EIP-8141's `FRAMEDATALOAD`), and returns the word 1. Any
-//! failed check reverts.
+//! The transcript is a SHAKE256 chain ([`sponge`], on EIP-8563's `KECCAKF1600`) whose state stays in one sponge in
+//! memory: the program's chain is linear, so each step finds the state the step before left. The code then checks
+//! what the verifier requires (zero, nonzero), writes the claims' fields once each, packs and hashes each claim, and
+//! returns the statement of the given claim hashes and the claims'. Any failed check reverts.
 //!
 //! The public input comes through a [`PublicInputAdapter`]. The differential tests check these contracts against
 //! leanPCS's own compiler.
 //!
-//! **Calldata** (no selector): the adapter's prefix, the stream, then one byte, the index of the transaction's frame of
-//! PCS claims. Calldata of another length, or a call with value, reverts.
+//! **Calldata** (no selector): the resolved claim `k ‖ m ‖ key ‖ msg` (`k = 32`: the key is the contract's address
+//! and 12 zero bytes; `m` the adapter's message, the public input or its preimage), then the stream. Calldata of
+//! another length, other `k` or `m`, a nonzero `piop_key` or a call with value revert.
 
 pub mod adapter;
 pub mod natspec;
 pub mod op;
+pub mod sponge;
 
 use std::collections::{BinaryHeap, HashMap};
 
+use lpevm_ir::hash::{CHAIN_DOMAIN, CLAIM_TAG, H40_BYTES, SHAKE_DOMAIN, STATE_BYTES, STATEMENT_TAG, tag32};
 use lpevm_ir::{CheckKind, Ending, Node, Program, Word};
 
 pub use adapter::{PublicInputAdapter, Raw, StatementRootBinding};
@@ -34,11 +41,17 @@ pub const MAX_CODE: usize = 24_576;
 /// EIP-3860's limit on a creation's init code.
 pub const MAX_INIT_CODE: usize = 49_152;
 
-/// The phases of what is not a node's: the entry, the public input's computation, the claims' fields and checks,
+/// The proof frame's key: the PIOP contract's 20-byte address, then 12 zero bytes (the draft's `k = 32`, no
+/// `piop_key`).
+pub const KEY_BYTES: usize = 32;
+/// The bytes of a PIOP contract's address, the key's first.
+pub const PIOP_BYTES: usize = 20;
+
+/// The phases of what is not a node's: the entry, the public input's computation, the claims and the statement,
 /// the measuring build's jump destinations, the ending.
-pub const ENTRY: &str = "entry: length, no value";
+pub const ENTRY: &str = "entry: lengths, no piop_key, no value";
 pub const PUBLIC: &str = "public input (adapter)";
-pub const CLAIMS: &str = "claims: written, hashed, checked declared in the frame";
+pub const CLAIMS: &str = "claims: written, hashed, the statement";
 pub const MEASURE: &str = "measurement only (JUMPDEST after each check)";
 pub const ENDING: &str = "ending";
 
@@ -55,10 +68,12 @@ pub struct Options<'a> {
 pub struct Stats {
     pub field_muls: usize,
     pub xors: usize,
-    /// Keccak-256 calls of the transcript (the seed included) and of the public-input adapter; not the claims'.
+    /// Hashes of the transcript (the seed included) and of the public-input adapter; not the claims'.
     pub hashes: usize,
     pub checks: usize,
+    /// The claims the contract encodes and hashes, and the claim hashes the stream gives.
     pub claims: usize,
+    pub given: usize,
     /// Memory slots kept for shared values.
     pub slots: usize,
     /// Words of memory the code touches.
@@ -78,9 +93,22 @@ pub struct Contract {
     pub public_input: &'static str,
 }
 
-/// The calldata of a call: the adapter's prefix, the stream, the frame's index.
-pub fn calldata(prefix: &[u8], stream: &[u8], frame_index: u8) -> Vec<u8> {
-    [prefix, stream, &[frame_index]].concat()
+/// A proof frame's resolved claim: `k ‖ m ‖ key ‖ msg`.
+pub fn resolved_claim(key: &[u8; KEY_BYTES], msg: &[u8]) -> Vec<u8> {
+    assert!((32..=64).contains(&msg.len()), "a message of 32 to 64 bytes");
+    [&[KEY_BYTES as u8, msg.len() as u8][..], key, msg].concat()
+}
+
+/// The key of a PIOP contract at `address` that takes no `piop_key`: the address, then 12 zero bytes.
+pub fn key_of(address: &[u8; PIOP_BYTES]) -> [u8; KEY_BYTES] {
+    let mut key = [0u8; KEY_BYTES];
+    key[..PIOP_BYTES].copy_from_slice(address);
+    key
+}
+
+/// The calldata of a call: the resolved claim of `key` and the adapter's message `msg`, then the stream.
+pub fn calldata(key: &[u8; KEY_BYTES], msg: &[u8], stream: &[u8]) -> Vec<u8> {
+    [&resolved_claim(key, msg)[..], stream].concat()
 }
 
 enum Item {
@@ -93,8 +121,10 @@ enum Item {
     Output(usize),
     /// Pop; fail if nonzero.
     Fail,
-    /// The claim (its fields' output words) checked declared: pack, hash, compare with its payload.
+    /// Pack the claim from its fields' output words and keep its hash for the statement.
     Claim(usize),
+    /// Hash the statement into the sponge, to be returned.
+    Statement,
 }
 
 /// The EVM's stack limit, and the words a node's code may take above its operands.
@@ -112,10 +142,15 @@ struct Compiler<'a> {
     max_height: usize,
     items: Vec<(Item, u16)>,
     phase: u16,
-    /// Memory: the public input's word (the adapter's), the claims' output region.
+    /// Memory: the public input's word (the adapter's), the chain's sponge and staging buffer, each wide
+    /// challenge's word (by node).
     public_slot: usize,
-    prefix: usize,
-    calldata_len: usize,
+    sponge: usize,
+    stage: Option<usize>,
+    wides: HashMap<u32, usize>,
+    /// Where calldata holds the message and the stream.
+    msg_at: usize,
+    stream_at: usize,
 }
 
 impl Compiler<'_> {
@@ -127,45 +162,14 @@ impl Compiler<'_> {
         self.items.push((item, self.phase));
     }
 
-    fn frame_index(&self) -> Vec<u8> {
-        [
-            &push_usize(self.calldata_len - 1)[..],
-            &[CALLDATALOAD],
-            &push_usize(248),
-            &[SHR],
-        ]
-        .concat()
-    }
-
-    /// Code pushing frame payload `payload`'s word.
-    fn payload(&self, payload: u8) -> Vec<u8> {
-        [
-            &self.frame_index()[..],
-            &push_usize(1 + 32 * payload as usize),
-            &[FRAMEDATALOAD],
-        ]
-        .concat()
-    }
-
     /// The node's own code, its operands on the stack.
     fn node_code(&self, id: u32) -> Vec<u8> {
         let p = self.program;
         match p.nodes[id as usize] {
             Node::Const(w) => push(&w.0),
-            Node::Public(k) => self.adapter.word_code(k, self.public_slot),
-            Node::Frame(j, l) => {
-                let mut code = self.payload(p.frame_reads[j as usize]);
-                let shift = 64 * (3 - l as usize);
-                if shift > 0 {
-                    code.extend([&push_usize(shift)[..], &[SHR]].concat());
-                }
-                if l > 0 {
-                    code.extend([&push(&[0xff; 8])[..], &[AND]].concat());
-                }
-                code
-            }
+            Node::Public(k) => self.adapter.word_code(k, self.msg_at, self.public_slot),
             Node::Input { offset, len } => {
-                let mut code = [&push_usize(self.prefix + offset as usize)[..], &[CALLDATALOAD]].concat();
+                let mut code = [&push_usize(self.stream_at + offset as usize)[..], &[CALLDATALOAD]].concat();
                 if len < 32 {
                     code.extend([&push_usize(256 - 8 * len as usize)[..], &[SHR]].concat());
                 }
@@ -173,19 +177,62 @@ impl Compiler<'_> {
             }
             Node::Add(..) => vec![XOR],
             Node::Mul(..) => vec![FIELD_MUL],
-            Node::Seed => self.seed_code(),
-            Node::Absorb { from, to, .. } => {
-                let len = (to - from) as usize;
-                let mut code = vec![PUSH0, MSTORE];
-                if len > 0 {
-                    code.extend(push_usize(len));
-                    code.extend(push_usize(self.prefix + from as usize));
-                    code.extend(push_usize(32));
-                    code.push(CALLDATACOPY);
-                }
-                code.extend([&push_usize(32 + len)[..], &[PUSH0, KECCAK256]].concat());
+            // The name and the IV, constants, then the resolved claim, calldata's bytes before the stream.
+            Node::Seed => {
+                let t = &p.transcript;
+                let head = [&t.name.0[..], &t.iv.0[..]].concat();
+                let pieces = [
+                    sponge::Piece::Const(&head),
+                    sponge::Piece::Calldata {
+                        offset: 0,
+                        len: self.stream_at,
+                    },
+                ];
+                let mut code = sponge::hash(self.sponge, self.stage, 0, &pieces, CHAIN_DOMAIN);
+                code.extend(self.state_word());
                 code
             }
+            // The state's word is dropped: its 40 bytes are the sponge's first, where the step before left them (the
+            // chain is linear), kept in place as the message's start. Then the step's wide challenges are copied out
+            // of the sponge, which the next step overwrites, to their own words.
+            Node::Absorb { from, to, .. } => {
+                let piece = sponge::Piece::Calldata {
+                    offset: self.stream_at + from as usize,
+                    len: (to - from) as usize,
+                };
+                let mut code = vec![POP];
+                code.extend(sponge::hash(
+                    self.sponge,
+                    self.stage,
+                    STATE_BYTES,
+                    &[piece],
+                    CHAIN_DOMAIN,
+                ));
+                let mut wides: Vec<(u8, usize)> = (p.nodes.iter().enumerate())
+                    .filter_map(|(at, node)| match *node {
+                        Node::Wide { state, k } if state == id => Some((k, self.wides[&(at as u32)])),
+                        _ => None,
+                    })
+                    .collect();
+                wides.sort();
+                for (k, at) in wides {
+                    code.extend(push_usize(self.sponge + 8 + 24 * k as usize));
+                    code.push(MLOAD);
+                    code.extend(push_usize(at));
+                    code.push(MSTORE);
+                }
+                code.extend(self.state_word());
+                code
+            }
+            // Its step's word dropped, its copy read.
+            Node::Wide { .. } => [
+                &[POP][..],
+                &push_usize(self.wides[&id]),
+                &[MLOAD],
+                &push(&low_mask(192)),
+                &[AND],
+            ]
+            .concat(),
             Node::Low { bits, .. } => {
                 if bits as usize >= 256 {
                     vec![]
@@ -211,29 +258,9 @@ impl Compiler<'_> {
         }
     }
 
-    /// The seed: the name and IV (constants), the public input, the frame words read, hashed from memory 0.
-    fn seed_code(&self) -> Vec<u8> {
-        let t = &self.program.transcript;
-        let head: Vec<u8> = [&t.name.0[..], &t.iv.0[..]].concat();
-        let mut code = Vec::new();
-        let mut at = 0;
-        while at + 32 <= head.len() {
-            code.extend([&push(&head[at..at + 32])[..], &push_usize(at), &[MSTORE]].concat());
-            at += 32;
-        }
-        if at < head.len() {
-            let last = head.len() - 32;
-            code.extend([&push(&head[last..])[..], &push_usize(last), &[MSTORE]].concat());
-        }
-        let public_at = head.len();
-        code.extend(self.adapter.copy_code(public_at, self.public_slot));
-        for (j, &payload) in self.program.frame_reads.iter().enumerate() {
-            code.extend(self.payload(payload));
-            code.extend([&push_usize(public_at + 32 + 32 * j)[..], &[MSTORE]].concat());
-        }
-        let len = public_at + 32 + 32 * self.program.frame_reads.len();
-        code.extend([&push_usize(len)[..], &[PUSH0, KECCAK256]].concat());
-        code
+    /// Code pushing the state's word: the sponge's bytes `8 .. 40`.
+    fn state_word(&self) -> Vec<u8> {
+        [&push_usize(self.sponge + 8)[..], &[MLOAD]].concat()
     }
 
     /// Leave the node's value on the stack.
@@ -277,7 +304,7 @@ impl Compiler<'_> {
         match *w {
             Word::Node(id) => self.eval(id),
             Word::Const(b) => self.code(push(&b.0)),
-            Word::Stream(at) => self.code([&push_usize(self.prefix + at as usize)[..], &[CALLDATALOAD]].concat()),
+            Word::Stream(at) => self.code([&push_usize(self.stream_at + at as usize)[..], &[CALLDATALOAD]].concat()),
         }
     }
 
@@ -303,7 +330,9 @@ fn claim_outputs(program: &Program) -> (Vec<Word>, Vec<Vec<usize>>) {
         .claims()
         .iter()
         .map(|c| {
-            std::iter::once(c.root)
+            c.root
+                .iter()
+                .copied()
                 .chain(c.elements())
                 .map(|w| match words.iter().position(|x| *x == w) {
                     Some(k) => k,
@@ -335,12 +364,17 @@ pub fn compile(program: &Program, options: &Options) -> Contract {
 fn compile_on(program: &Program, options: &Options) -> Contract {
     let n = program.nodes.len();
     let adapter = options.adapter;
-    let prefix = adapter.prefix_len();
-    let calldata_len = prefix + program.stream_len as usize + 1;
+    let msg_len = adapter.prefix_len();
+    assert!((32..=64).contains(&msg_len), "a message of 32 to 64 bytes");
+    let msg_at = 2 + KEY_BYTES;
+    let stream_at = msg_at + msg_len;
+    let calldata_len = stream_at + program.stream_len as usize;
     let (outputs, claim_fields): (Vec<Word>, Vec<Vec<usize>>) = match &program.ending {
-        Ending::Claims(_) => claim_outputs(program),
+        Ending::Statement { .. } => claim_outputs(program),
         Ending::Return(words) => (words.clone(), Vec::new()),
     };
+    let field = program.field;
+    let given = program.given();
 
     // How often each value is read: a check or an output once, an operand once per reader that is read.
     let mut uses = vec![0u32; n];
@@ -383,14 +417,36 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
         };
     }
 
-    // Memory: the hashing scratch from 0 (a state and the longest run absorbed; the seed's preimage), the adapter's
-    // word, the slots, the outputs, then the buffer a claim is packed in.
-    let absorbed = program.nodes.iter().map(|node| match node {
-        Node::Absorb { from, to, .. } => 32 + (to - from) as usize,
-        _ => 0,
-    });
-    let seed_len = program.transcript.name.0.len() + 64 + 32 * program.frame_reads.len();
-    let scratch = absorbed.max().unwrap_or(0).max(seed_len).max(128).next_multiple_of(32);
+    // Memory: the adapter's scratch from 0, the sponge, its staging buffer (if a message is longer than a block), a
+    // word for each wide challenge, the adapter's word, the slots, the outputs, then the buffer a claim is packed in
+    // (after a word of room: its header's first bytes are stored by a word ending there) and the claims' hashes.
+    let messages = (program.nodes.iter())
+        .map(|node| match node {
+            Node::Seed => program.transcript.name.0.len() + STATE_BYTES + stream_at,
+            Node::Absorb { from, to, .. } => STATE_BYTES + (to - from) as usize,
+            _ => 0,
+        })
+        .chain(
+            claim_fields
+                .iter()
+                .map(|f| 32 + lpevm_ir::claim::claim_len(field, f.len() - 4)),
+        )
+        .chain([32 + H40_BYTES * (given + claim_fields.len()) + 1]);
+    let staged = messages.max().is_some_and(sponge::needs_stage);
+    let sponge_at = adapter.buffer_bytes().next_multiple_of(32);
+    let stage_at = sponge_at + sponge::STATE_BYTES.next_multiple_of(32);
+    let wides_at = stage_at
+        + if staged {
+            sponge::STAGE_BYTES.next_multiple_of(32)
+        } else {
+            0
+        };
+    let wides: HashMap<u32, usize> = (program.nodes.iter().enumerate())
+        .filter(|(_, node)| matches!(node, Node::Wide { .. }))
+        .enumerate()
+        .map(|(i, (at, _))| (at as u32, wides_at + 32 * i))
+        .collect();
+    let public_slot = wides_at + 32 * wides.len();
 
     let mut phases = program.phases.clone();
     let mut phase_index = |name: &str| -> u16 {
@@ -420,15 +476,34 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
         max_height: 0,
         items: Vec::new(),
         phase: entry,
-        public_slot: scratch,
-        prefix,
-        calldata_len,
+        public_slot,
+        sponge: sponge_at,
+        stage: staged.then_some(stage_at),
+        wides,
+        msg_at,
+        stream_at,
     };
-    // Not a call of the verifier: calldata of another length, or value.
-    c.code([&[CALLDATASIZE][..], &push_usize(calldata_len), &[XOR, CALLVALUE, OR]].concat());
+    // Not a call of the verifier: calldata of another length, a resolved claim whose lengths are not `k = 32` and the
+    // adapter's `m`, a nonzero `piop_key` (the key's 12 bytes after the address), or value.
+    c.code(
+        [
+            &[CALLDATASIZE][..],
+            &push_usize(calldata_len),
+            &[XOR, CALLVALUE, OR, PUSH0, CALLDATALOAD],
+            &push_usize(240),
+            &[SHR],
+            &push_usize((KEY_BYTES << 8) | msg_len),
+            &[XOR, OR],
+            &push_usize(2 + PIOP_BYTES),
+            &[CALLDATALOAD],
+            &push_usize(256 - 8 * (KEY_BYTES - PIOP_BYTES)),
+            &[SHR, OR],
+        ]
+        .concat(),
+    );
     c.item(Item::Fail);
     c.phase = public;
-    let entry_code = adapter.entry_code(scratch);
+    let entry_code = adapter.entry_code(msg_at, public_slot);
     c.code(entry_code);
     for check in &program.checks {
         c.phase = program.node_phase[check.node as usize];
@@ -457,27 +532,11 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
         "the code needs {} stack words, past the EVM's {STACK_LIMIT}",
         c.max_height
     );
-    if !claim_fields.is_empty() {
-        // The frame the caller names is a dependency verification frame whose data starts with PCS_SCHEME.
-        let idx = c.frame_index();
-        let check = [
-            &idx[..],
-            &push_usize(FRAMEPARAM_MODE.into()),
-            &[DUP2, FRAMEPARAM],
-            &push_usize(DEP_VERIFY_FRAME_MODE.into()),
-            &[XOR, SWAP1, PUSH0, FRAMEDATALOAD],
-            &push_usize(248),
-            &[SHR],
-            &push_usize(PCS_SCHEME.into()),
-            &[XOR, OR],
-        ]
-        .concat();
-        // `idx` is pushed, then `2` above it: `DUP2` brings the index over the parameter, as FRAMEPARAM takes them.
-        c.code(check);
-        c.item(Item::Fail);
+    if let Ending::Statement { .. } = program.ending {
         for k in 0..claim_fields.len() {
             c.item(Item::Claim(k));
         }
+        c.item(Item::Statement);
     }
 
     // Slots: a value's slot is free again after its last read.
@@ -511,12 +570,23 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
             _ => {}
         }
     }
-    let slots_at = scratch + 32 * adapter.memory_words();
+    let slots_at = public_slot + 32 * adapter.memory_words();
     let out_at = slots_at + 32 * slots;
-    let pack = out_at + 32 * outputs.len();
-    let field = program.field;
+    // The claim's tag at `pack`, its bytes from `pack + 32`; the claims' hashes from `hashes`.
+    let pack = out_at + 32 * outputs.len() + 32;
     let eb = field.bytes();
-    let buffer = claim_fields.iter().map(|f| 64 + eb * (f.len() - 1)).max().unwrap_or(0);
+    let longest = (claim_fields.iter())
+        .map(|f| lpevm_ir::claim::claim_len(field, f.len() - 4))
+        .max()
+        .unwrap_or(0);
+    let hashes = (pack + 32 + longest).next_multiple_of(32);
+    let count = given + claim_fields.len();
+    let buffer = if claim_fields.is_empty() {
+        0
+    } else {
+        hashes + H40_BYTES * claim_fields.len() - out_at - 32 * outputs.len()
+    };
+    let (sponge_at, stage_at) = (c.sponge, c.stage);
 
     let too_wide = std::cell::Cell::new(false);
     let lay = |width: usize| -> (Vec<u8>, Vec<u16>) {
@@ -574,39 +644,86 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
                 ),
                 Item::Fail => check(&mut code, &mut tag, t),
                 Item::Claim(k) => {
-                    // The claim's bytes at `pack + 30`: `VERSION ‖ n` (the low two bytes of the word at `pack`), the
-                    // root (the word at `pack + 32`), each element's low bytes from `pack + 64` on. An element's word
-                    // is stored `32 - eb` bytes before its place, its zero top bytes over the previous element's tail:
-                    // the elements last first, then the root, then the header.
+                    // `tag32("leanPCS-claim") ‖ VERSION ‖ n ‖ root ‖ elements` from `pack`: the claim's bytes from
+                    // `pack + 32`, the root at `pack + 34` (its first word, then its last 8 bytes, the second word's
+                    // top 8), each element's low bytes from `pack + 74` on. An element's word is stored `32 - eb`
+                    // bytes before its place, its zero top bytes over the previous element's tail: the elements last
+                    // first; the first element shares its word with the root's tail (masked to its top 8 bytes);
+                    // then the root's first word, the tag's last 30 bytes with the header, and the tag's first 2 in
+                    // the low bytes of the word before `pack`. Then its hash `h40("leanPCS-claim", claim)`.
                     let f = &claim_fields[*k];
-                    let n = f.len() - 3;
-                    let payload = program.claims()[*k].payload;
+                    let n = f.len() - 4;
+                    let len = lpevm_ir::claim::claim_len(field, n);
+                    let elements_at = pack + 32 + 2 + lpevm_ir::claim::ROOT_BYTES;
                     let mut bytes = Vec::new();
-                    for (e, &o) in f[1..].iter().enumerate().rev() {
+                    for (e, &o) in f[2..].iter().enumerate().skip(1).rev() {
                         bytes.extend(push_usize(out_at + 32 * o));
                         bytes.push(MLOAD);
-                        bytes.extend(push_usize(pack + 64 + eb * e - (32 - eb)));
+                        bytes.extend(push_usize(elements_at + eb * e - (32 - eb)));
                         bytes.push(MSTORE);
                     }
+                    let mut tail = [0u8; 32];
+                    tail[..32 - eb].fill(0xff);
+                    bytes.extend(push_usize(out_at + 32 * f[1]));
+                    bytes.push(MLOAD);
+                    bytes.extend(push(&tail));
+                    bytes.push(AND);
+                    bytes.extend(push_usize(out_at + 32 * f[2]));
+                    bytes.extend([MLOAD, OR]);
+                    bytes.extend(push_usize(elements_at - (32 - eb)));
+                    bytes.push(MSTORE);
                     bytes.extend(push_usize(out_at + 32 * f[0]));
                     bytes.push(MLOAD);
-                    bytes.extend(push_usize(pack + 32));
+                    bytes.extend(push_usize(pack + 34));
                     bytes.push(MSTORE);
-                    bytes.extend(push_usize(((lpevm_ir::claim::VERSION as usize) << 8) | n));
-                    bytes.extend(push_usize(pack));
+                    let claim_tag = tag32(CLAIM_TAG);
+                    let mut header = [0u8; 32];
+                    header[..30].copy_from_slice(&claim_tag[2..]);
+                    header[30] = lpevm_ir::claim::VERSION;
+                    header[31] = n as u8;
+                    bytes.extend(push(&header));
+                    bytes.extend(push_usize(pack + 2));
                     bytes.push(MSTORE);
-                    bytes.extend(push_usize(lpevm_ir::claim::claim_len(field, n)));
-                    bytes.extend(push_usize(pack + 30));
-                    bytes.push(KECCAK256);
-                    bytes.extend(c.payload(payload));
-                    bytes.push(XOR);
+                    bytes.extend(push(&claim_tag[..2]));
+                    bytes.extend(push_usize(pack - 30));
+                    bytes.push(MSTORE);
+                    let message = [sponge::Piece::Memory {
+                        offset: pack,
+                        len: 32 + len,
+                    }];
+                    bytes.extend(sponge::hash(sponge_at, stage_at, 0, &message, SHAKE_DOMAIN));
+                    bytes.extend(push_usize(H40_BYTES));
+                    bytes.extend(push_usize(sponge_at));
+                    bytes.extend(push_usize(hashes + H40_BYTES * k));
+                    bytes.push(MCOPY);
                     put(&mut code, &mut tag, &bytes, t);
-                    check(&mut code, &mut tag, t);
+                }
+                Item::Statement => {
+                    // `h40("leanPCS-statement", given ‖ hashes ‖ count)`: the given hashes from the stream's start,
+                    // the claims' from memory, the count a constant.
+                    let statement_tag = tag32(STATEMENT_TAG);
+                    let count = [count as u8];
+                    let mut message = vec![sponge::Piece::Const(&statement_tag)];
+                    if given > 0 {
+                        message.push(sponge::Piece::Calldata {
+                            offset: stream_at,
+                            len: H40_BYTES * given,
+                        });
+                    }
+                    if !claim_fields.is_empty() {
+                        message.push(sponge::Piece::Memory {
+                            offset: hashes,
+                            len: H40_BYTES * claim_fields.len(),
+                        });
+                    }
+                    message.push(sponge::Piece::Const(&count));
+                    let bytes = sponge::hash(sponge_at, stage_at, 0, &message, SHAKE_DOMAIN);
+                    put(&mut code, &mut tag, &bytes, t);
                 }
             }
         }
         let tail = match &program.ending {
-            Ending::Claims(_) => [&push_usize(1)[..], &[PUSH0, MSTORE], &push_usize(32), &[PUSH0, RETURN]].concat(),
+            Ending::Statement { .. } => [&push_usize(H40_BYTES)[..], &push_usize(sponge_at), &[RETURN]].concat(),
             Ending::Return(_) => [&push_usize(32 * outputs.len())[..], &push_usize(out_at), &[RETURN]].concat(),
         };
         put(&mut code, &mut tag, &tail, ending);
@@ -625,8 +742,9 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
         hashes: count(&|x| matches!(x, Node::Absorb { .. } | Node::Seed)) + usize::from(adapter.memory_words() > 0),
         checks: program.checks.len(),
         claims: claim_fields.len(),
+        given,
         slots,
-        memory_words: (pack + buffer).div_ceil(32),
+        memory_words: (out_at + 32 * outputs.len() + buffer).div_ceil(32),
     };
     Contract {
         code,

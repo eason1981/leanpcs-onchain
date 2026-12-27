@@ -8,34 +8,29 @@ pub const XOR: u8 = 0x18;
 pub const SHL: u8 = 0x1b;
 pub const SHR: u8 = 0x1c;
 pub const KECCAK256: u8 = 0x20;
+/// EIP-8563's `KECCAKF1600` (a draft; unassigned on mainnet): Keccak-f\[1600\] in place on the 200 bytes of memory at
+/// the offset it pops, its lanes little-endian.
+pub const KECCAKF1600: u8 = 0x21;
 pub const CALLVALUE: u8 = 0x34;
 pub const CALLDATALOAD: u8 = 0x35;
 pub const CALLDATASIZE: u8 = 0x36;
 pub const CALLDATACOPY: u8 = 0x37;
 pub const CODECOPY: u8 = 0x39;
+pub const POP: u8 = 0x50;
 pub const MLOAD: u8 = 0x51;
 pub const MSTORE: u8 = 0x52;
+pub const MSTORE8: u8 = 0x53;
 pub const JUMP: u8 = 0x56;
 pub const JUMPI: u8 = 0x57;
 pub const JUMPDEST: u8 = 0x5b;
+pub const MCOPY: u8 = 0x5e;
 pub const PUSH0: u8 = 0x5f;
 pub const PUSH1: u8 = 0x60;
 pub const PUSH32: u8 = 0x7f;
 pub const DUP1: u8 = 0x80;
-pub const DUP2: u8 = 0x81;
 pub const SWAP1: u8 = 0x90;
 pub const RETURN: u8 = 0xf3;
 pub const REVERT: u8 = 0xfd;
-/// EIP-8141's frame introspection, as the test machine implements it: `FRAMEDATALOAD` takes the offset on top and
-/// the frame's index below it; `FRAMEPARAM` the frame's index on top and the parameter below it.
-pub const FRAMEDATALOAD: u8 = 0xb1;
-pub const FRAMEPARAM: u8 = 0xb3;
-/// `FRAMEPARAM`'s parameter of a frame's mode.
-pub const FRAMEPARAM_MODE: u8 = 0x02;
-/// EIP-8288's mode of a dependency verification frame.
-pub const DEP_VERIFY_FRAME_MODE: u8 = 4;
-/// The leanPCS EIP draft's scheme byte of a frame of PCS claims.
-pub const PCS_SCHEME: u8 = 0x12;
 
 /// `PUSH` of a big-endian number in as few bytes as it takes (`PUSH0` for zero).
 pub fn push(bytes: &[u8]) -> Vec<u8> {
