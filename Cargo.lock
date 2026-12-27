@@ -16,6 +16,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator"
+version = "0.1.0"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
+dependencies = [
+ "tikv-jemalloc-sys",
+ "tikv-jemallocator",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1168,7 +1177,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 [[package]]
 name = "evm_link"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "primitives",
  "revm",
@@ -1207,13 +1216,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiat_shamir"
+name = "fiat_shamir_prover"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
+ "keccak256",
  "parallel",
  "primitives",
- "serde",
+ "verifier",
 ]
 
 [[package]]
@@ -1247,10 +1257,9 @@ dependencies = [
 [[package]]
 name = "flock"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "parallel",
- "pcs",
  "primitives",
  "tracing",
 ]
@@ -1348,7 +1357,7 @@ dependencies = [
 [[package]]
 name = "gf2_linear"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "primitives",
 ]
@@ -1710,6 +1719,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "keccak256"
+version = "0.1.0"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
+
+[[package]]
 name = "konst"
 version = "0.2.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1725,26 +1739,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a4933f3f57a8e9d9da04db23fb153356ecaf00cbd14aee46279c33dc80925c37"
 
 [[package]]
+name = "lean_pcs_prover"
+version = "0.1.0"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
+dependencies = [
+ "fiat_shamir_prover",
+ "lean_pcs_verifier",
+ "pcs",
+ "primitives",
+ "rand 0.9.5",
+ "tracing",
+ "verifier",
+]
+
+[[package]]
+name = "lean_pcs_verifier"
+version = "0.1.0"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
+dependencies = [
+ "verifier",
+]
+
+[[package]]
 name = "leanvm_rec"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "evm_link",
- "fiat_shamir",
  "leanvm_statement",
  "leanvm_univariate",
  "parallel",
- "pcs",
  "pcs_claim",
  "primitives",
+ "prover_alloc",
  "quotient",
+ "tracing",
  "verifier",
 ]
 
 [[package]]
 name = "leanvm_statement"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "evm_link",
  "primitives",
@@ -1754,15 +1790,13 @@ dependencies = [
 [[package]]
 name = "leanvm_univariate"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "evm_link",
- "fiat_shamir",
  "flock",
  "gf2_linear",
  "leanvm_statement",
  "parallel",
- "pcs",
  "pcs_claim",
  "primitives",
  "quotient",
@@ -1880,6 +1914,7 @@ dependencies = [
 name = "lpevm-ir"
 version = "0.1.0"
 dependencies = [
+ "keccak 0.1.6",
  "lpevm-field",
  "serde",
  "serde_json",
@@ -1909,6 +1944,7 @@ dependencies = [
 name = "lpevm-machine"
 version = "0.1.0"
 dependencies = [
+ "keccak 0.1.6",
  "lpevm-field",
  "revm",
 ]
@@ -2066,7 +2102,7 @@ dependencies = [
 [[package]]
 name = "parallel"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "libc",
 ]
@@ -2108,23 +2144,25 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 [[package]]
 name = "pcs"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
- "fiat_shamir",
+ "fiat_shamir_prover",
  "parallel",
  "primitives",
  "tracing",
+ "verifier",
 ]
 
 [[package]]
 name = "pcs_claim"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
  "evm_link",
- "fiat_shamir",
+ "lean_pcs_prover",
+ "lean_pcs_verifier",
+ "libc",
  "parallel",
- "pcs",
  "primitives",
  "verifier",
 ]
@@ -2261,10 +2299,11 @@ dependencies = [
 [[package]]
 name = "primitives"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
+ "keccak256",
  "parallel",
- "serde",
+ "verifier",
 ]
 
 [[package]]
@@ -2302,6 +2341,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "prover_alloc"
+version = "0.1.0"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
+dependencies = [
+ "allocator",
+ "libc",
+]
+
+[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2323,13 +2371,13 @@ dependencies = [
 [[package]]
 name = "quotient"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 dependencies = [
- "fiat_shamir",
+ "evm_link",
  "parallel",
- "pcs",
  "pcs_claim",
  "primitives",
+ "prover_alloc",
  "rand 0.9.5",
  "rand_chacha 0.9.0",
  "tracing",
@@ -3131,6 +3179,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tikv-jemalloc-sys"
+version = "0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a2825c78386b4ae0314074867860ba9577875de945f05992c38815cbec327f0"
+dependencies = [
+ "cc",
+ "libc",
+]
+
+[[package]]
+name = "tikv-jemallocator"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "249f09e49ab1609436f34c776e84231bead18d6a955f119f939bdc1d847561bd"
+dependencies = [
+ "libc",
+ "tikv-jemalloc-sys",
+]
+
+[[package]]
 name = "time"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3294,7 +3362,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 [[package]]
 name = "verifier"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanPCS?rev=053995903ac65b735b85cfc891de23bec009efa4#053995903ac65b735b85cfc891de23bec009efa4"
+source = "git+https://github.com/leanEthereum/leanPCS?rev=78afe6408383550547aee57392aa265bd4aabab7#78afe6408383550547aee57392aa265bd4aabab7"
 
 [[package]]
 name = "version_check"
