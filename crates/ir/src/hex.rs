@@ -59,3 +59,30 @@ impl<'de> Deserialize<'de> for B32 {
         Ok(B32(arr))
     }
 }
+
+/// 40 bytes, as hex: an IV, a root, a statement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct B40(pub [u8; 40]);
+
+impl Default for B40 {
+    fn default() -> Self {
+        Self([0; 40])
+    }
+}
+
+impl Serialize for B40 {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&encode(&self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for B40 {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        let bytes = decode(&s).map_err(serde::de::Error::custom)?;
+        let arr: [u8; 40] = bytes
+            .try_into()
+            .map_err(|v: Vec<u8>| serde::de::Error::custom(format!("{} bytes, not 40", v.len())))?;
+        Ok(B40(arr))
+    }
+}

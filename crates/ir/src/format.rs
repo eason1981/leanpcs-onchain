@@ -1,7 +1,7 @@
 //! The files a prover writes and the toolbox reads. Each is a JSON envelope:
 //!
 //! ```json
-//! { "format": "leanpcs-onchain/ir", "version": 1, "sha256": "…", "body": { … } }
+//! { "format": "leanpcs-onchain/ir", "version": 2, "sha256": "…", "body": { … } }
 //! ```
 //!
 //! `sha256` is the SHA-256 of the body's canonical encoding (compact JSON, fields in declaration order); a reader
@@ -12,8 +12,12 @@
 //! - [`IR`]: a [`Program`], the verifier recorded;
 //! - [`INSTANCE`]: [`InstanceParams`], what the program was recorded for (the field, the public-input adapter its
 //!   contract takes, where it came from);
-//! - [`PROOF`]: [`ProofFixture`], a proof: the public input's preimage, the stream, the frame of PCS claims;
+//! - [`PROOF`]: [`ProofFixture`], a proof: the proof frame's key, the public input and its preimage, the stream, the
+//!   PCS claims and the statement it returns;
 //! - [`ORACLE`]: [`Oracle`], another compiler's contract for the same instance, for differential tests.
+//!
+//! Version 2 is the proof-frame design (a SHAKE256 chain, 40-byte roots, a returned statement); version 1 files (a
+//! Keccak-256 chain, a frame of claims) are refused.
 
 use std::collections::BTreeMap;
 
@@ -23,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::Program;
-use crate::hex::{B32, Bytes};
+use crate::hex::{B32, B40, Bytes};
 
 pub const IR: &str = "leanpcs-onchain/ir";
 pub const INSTANCE: &str = "leanpcs-onchain/instance";
@@ -31,7 +35,7 @@ pub const PROOF: &str = "leanpcs-onchain/proof";
 pub const ORACLE: &str = "leanpcs-onchain/oracle";
 
 /// The version every format is at.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,8 +112,8 @@ pub struct InstanceParams {
     pub program_sha256: B32,
     /// The public-input adapter its contract takes (`lpevm-codegen`'s names: `raw`, `statement-root`).
     pub public_input: String,
-    /// The frame of PCS claims: how many claims a proof's frame declares.
-    pub declared_claims: usize,
+    /// How many PCS claims a proof's statement is of (the given hashes and the claims the contract encodes).
+    pub statement_claims: usize,
     /// Free-form provenance and shape parameters (the recorder that wrote it, its source's version, sizes).
     pub params: BTreeMap<String, String>,
 }
@@ -121,14 +125,20 @@ pub struct ProofFixture {
     pub description: String,
     /// The SHA-256 of the program the proof is for.
     pub program_sha256: B32,
+    /// The proof frame's key (32 bytes: the PIOP contract's address, then 12 zero bytes), which the seed hashes with
+    /// the rest of the resolved claim.
+    pub key: Bytes,
     /// The statement's digest `S` and the root `R` the public input binds (the `statement-root` adapter), if any.
     pub statement: Option<B32>,
     pub root: Option<B32>,
     /// The program's public input.
     pub public_input: B32,
     pub stream: Bytes,
-    /// The frame of PCS claims: each claim's encoding, payload `j` the `j`-th.
-    pub frame: Vec<Bytes>,
+    /// The PCS claims the proof's statement is of, each encoded, in order: those whose hashes the stream starts with,
+    /// then those the contract encodes.
+    pub claims: Vec<Bytes>,
+    /// The statement the contract returns: the leanPCS EIP draft's `pcs_statement` of `claims`.
+    pub pcs_statement: B40,
     /// Free-form provenance (the block, the shape).
     pub params: BTreeMap<String, String>,
 }
@@ -141,7 +151,7 @@ pub struct Oracle {
     pub program_sha256: B32,
     /// Its runtime code, called with the `raw` public-input layout.
     pub code: Bytes,
-    /// Its execution gas on the proof fixture, as its own test machine measured it.
+    /// Its execution gas on the proof fixture, in EIP-8141's pure context, as its own test machine measured it.
     pub execution_gas: u64,
     pub params: BTreeMap<String, String>,
 }
@@ -165,11 +175,12 @@ mod tests {
         let changed = text.replace("\"execution_gas\": 7", "\"execution_gas\": 8");
         assert_ne!(changed, text);
         assert!(read::<Oracle>(ORACLE, &changed).is_err(), "a changed body");
-        let later = text.replace("\"version\": 1", "\"version\": 2");
-        assert!(read::<Oracle>(ORACLE, &later).is_err(), "another version");
+        let earlier = text.replace("\"version\": 2", "\"version\": 1");
+        assert_ne!(earlier, text);
+        assert!(read::<Oracle>(ORACLE, &earlier).is_err(), "another version");
         let extra = text.replace("\"execution_gas\": 7", "\"execution_gas\": 7, \"junk\": 1");
         assert!(read::<Oracle>(ORACLE, &extra).is_err(), "an unknown body field");
-        let extra = text.replace("\"version\": 1", "\"version\": 1, \"junk\": 1");
+        let extra = text.replace("\"version\": 2", "\"version\": 2, \"junk\": 1");
         assert!(read::<Oracle>(ORACLE, &extra).is_err(), "an unknown envelope field");
     }
 

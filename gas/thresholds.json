@@ -1,8 +1,8 @@
 {
   "pi2-reference": {
     "field_mul_gas": 10,
-    "execution_max": 34000,
-    "tx_main_max": 70000,
+    "execution_max": 25000,
+    "tx_max": 45000,
     "code_bytes_max": 24576,
     "regression_percent_max": 2.0,
     "oracle_delta_percent_max": 15.0

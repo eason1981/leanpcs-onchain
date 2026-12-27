@@ -3,173 +3,183 @@
   "field": "GF(2^192) = GF(2^64)[y]/(y^3+y+1), GF(2^64) = GF(2)[x]/(x^64+x^4+x^3+x+1)",
   "field_mul_gas": 10,
   "public_input": "raw",
-  "code_bytes": 14278,
+  "code_bytes": 10272,
   "max_code_bytes": 24576,
   "max_init_code_bytes": 49152,
-  "calldata_bytes": 577,
-  "calldata_zero_bytes": 4,
-  "stream_bytes": 544,
-  "calldata_gas": 9184,
-  "calldata_floor": 36928,
-  "execution": 31179,
+  "proof_frame_bytes": 570,
+  "claim_bytes": 66,
+  "stream_bytes": 464,
+  "execution": 22792,
+  "proof_frame_execution_limit": 25392,
   "phases": [
     {
-      "name": "pi2: indicators (denominators)",
-      "gas": 8906
+      "name": "claims: written, hashed, the statement",
+      "gas": 5864
     },
     {
       "name": "pi2: push formulas",
-      "gas": 8560
+      "gas": 5004
     },
     {
-      "name": "claims: written, hashed, checked declared in the frame",
-      "gas": 3397
+      "name": "pi2: indicators (denominators)",
+      "gas": 3843
     },
     {
       "name": "pi2: identity and claims",
-      "gas": 2894
-    },
-    {
-      "name": "pi2: the row's cells (fold)",
-      "gas": 2296
+      "gas": 2201
     },
     {
       "name": "pi2: the inversion",
       "gas": 1208
     },
     {
+      "name": "transcript (the chain)",
+      "gas": 1047
+    },
+    {
       "name": "pi2: indicators (block vanishing polynomials)",
-      "gas": 887
+      "gas": 915
+    },
+    {
+      "name": "pi2: the row's cells (fold)",
+      "gas": 843
     },
     {
       "name": "pi2: digits",
       "gas": 831
     },
     {
-      "name": "transcript (Keccak-256 chain)",
-      "gas": 797
+      "name": "pi2: public side (ports)",
+      "gas": 550
     },
     {
       "name": "calldata reads",
-      "gas": 731
+      "gas": 408
     },
     {
-      "name": "pi2: public side (ports)",
-      "gas": 502
-    },
-    {
-      "name": "setup",
-      "gas": 119
-    },
-    {
-      "name": "entry: length, no value",
-      "gas": 38
+      "name": "entry: lengths, no piop_key, no value",
+      "gas": 73
     },
     {
       "name": "ending",
-      "gas": 13
+      "gas": 5
     }
   ],
   "opcodes": [
     {
       "opcode": "FIELD_MUL",
-      "count": 798,
-      "gas": 7980
+      "count": 521,
+      "gas": 5210
     },
     {
       "opcode": "PUSH2",
-      "count": 2243,
-      "gas": 6729
+      "count": 1415,
+      "gas": 4245
     },
     {
       "opcode": "MSTORE",
-      "count": 809,
-      "gas": 4654
+      "count": 621,
+      "gas": 3123
     },
     {
       "opcode": "MLOAD",
-      "count": 1389,
-      "gas": 4167
+      "count": 958,
+      "gas": 2874
     },
     {
       "opcode": "XOR",
-      "count": 858,
-      "gas": 2574
+      "count": 542,
+      "gas": 1626
+    },
+    {
+      "opcode": "KECCAKF1600",
+      "count": 27,
+      "gas": 1620
     },
     {
       "opcode": "DUP1",
-      "count": 717,
-      "gas": 2151
-    },
-    {
-      "opcode": "KECCAK256",
-      "count": 10,
-      "gas": 1020
-    },
-    {
-      "opcode": "PUSH8",
-      "count": 216,
-      "gas": 648
+      "count": 457,
+      "gas": 1371
     },
     {
       "opcode": "PUSH1",
-      "count": 186,
-      "gas": 558
+      "count": 387,
+      "gas": 1161
     },
     {
-      "opcode": "SHR",
-      "count": 58,
-      "gas": 174
+      "opcode": "MCOPY",
+      "count": 22,
+      "gas": 370
     },
     {
-      "opcode": "CALLDATALOAD",
-      "count": 46,
-      "gas": 138
-    },
-    {
-      "opcode": "CALLDATACOPY",
-      "count": 4,
-      "gas": 72
-    },
-    {
-      "opcode": "JUMPI",
-      "count": 7,
-      "gas": 70
-    },
-    {
-      "opcode": "FRAMEDATALOAD",
-      "count": 20,
-      "gas": 60
-    },
-    {
-      "opcode": "AND",
-      "count": 14,
-      "gas": 42
+      "opcode": "PUSH8",
+      "count": 122,
+      "gas": 366
     },
     {
       "opcode": "PUSH0",
-      "count": 17,
-      "gas": 34
+      "count": 101,
+      "gas": 202
     },
     {
-      "opcode": "PUSH9",
-      "count": 8,
-      "gas": 24
+      "opcode": "CALLDATACOPY",
+      "count": 16,
+      "gas": 177
+    },
+    {
+      "opcode": "CALLDATALOAD",
+      "count": 36,
+      "gas": 108
+    },
+    {
+      "opcode": "SHR",
+      "count": 36,
+      "gas": 108
+    },
+    {
+      "opcode": "PUSH32",
+      "count": 12,
+      "gas": 36
+    },
+    {
+      "opcode": "MSTORE8",
+      "count": 10,
+      "gas": 30
     },
     {
       "opcode": "PUSH17",
+      "count": 10,
+      "gas": 30
+    },
+    {
+      "opcode": "AND",
       "count": 7,
       "gas": 21
     },
     {
-      "opcode": "PUSH24",
+      "opcode": "PUSH9",
+      "count": 7,
+      "gas": 21
+    },
+    {
+      "opcode": "JUMPI",
+      "count": 2,
+      "gas": 20
+    },
+    {
+      "opcode": "CALLDATASIZE",
+      "count": 9,
+      "gas": 18
+    },
+    {
+      "opcode": "OR",
       "count": 6,
       "gas": 18
     },
     {
-      "opcode": "PUSH32",
-      "count": 3,
-      "gas": 9
+      "opcode": "PUSH24",
+      "count": 5,
+      "gas": 15
     },
     {
       "opcode": "JUMP",
@@ -177,14 +187,9 @@
       "gas": 8
     },
     {
-      "opcode": "OR",
-      "count": 2,
-      "gas": 6
-    },
-    {
-      "opcode": "PUSH7",
-      "count": 2,
-      "gas": 6
+      "opcode": "POP",
+      "count": 4,
+      "gas": 8
     },
     {
       "opcode": "ISZERO",
@@ -192,27 +197,7 @@
       "gas": 3
     },
     {
-      "opcode": "DUP2",
-      "count": 1,
-      "gas": 3
-    },
-    {
-      "opcode": "SWAP1",
-      "count": 1,
-      "gas": 3
-    },
-    {
-      "opcode": "CALLDATASIZE",
-      "count": 1,
-      "gas": 2
-    },
-    {
       "opcode": "CALLVALUE",
-      "count": 1,
-      "gas": 2
-    },
-    {
-      "opcode": "FRAMEPARAM",
       "count": 1,
       "gas": 2
     },
@@ -222,53 +207,29 @@
       "gas": 1
     }
   ],
-  "field_muls": 798,
-  "xors": 851,
-  "hashes": 6,
+  "field_muls": 521,
+  "xors": 455,
+  "hashes": 4,
   "checks": 1,
-  "claims_checked": 4,
-  "claims_declared": 7,
-  "frame_bytes": 225,
-  "memory_words": 548,
-  "tx_main_without_frame": {
-    "standard": 40363,
-    "floor": 36928,
-    "total": 40363
-  },
-  "tx_main": {
-    "standard": 55963,
-    "floor": 63328,
-    "total": 63328
-  },
-  "tx_pr15": {
-    "standard": 100363,
-    "floor": 96928,
-    "total": 100363
-  },
-  "proof_frame_bytes": 608,
-  "proof_frame_execution_limit": 33779,
-  "tx_proof_frame": {
-    "standard": 43507,
-    "floor": 38912,
-    "total": 43507
-  },
-  "merged_frame_bytes": 692,
-  "tx_merged": {
-    "standard": 104851,
-    "floor": 104288,
-    "total": 104851
+  "given_hashes": 3,
+  "claims_encoded": 3,
+  "memory_words": 356,
+  "tx": {
+    "standard": 39368,
+    "floor": 41480,
+    "total": 41480
   },
   "deployment": {
-    "code_bytes": 14278,
-    "init_code_bytes": 14302,
-    "execution": 2891597,
-    "tx": 3136293
+    "code_bytes": 10272,
+    "init_code_bytes": 10296,
+    "execution": 2089202,
+    "tx": 2267834
   },
   "oracle": {
-    "description": "leanPCS's pi2 contract (evm_link), verifying build",
-    "code_bytes": 14328,
-    "execution": 31212,
-    "ours_execution": 31179,
-    "delta_percent": -0.1057285659361784
+    "description": "leanPCS's pi2 PIOP contract (evm_link), verifying build",
+    "code_bytes": 10571,
+    "execution": 22026,
+    "ours_execution": 22792,
+    "delta_percent": 3.4777081630799964
   }
 }

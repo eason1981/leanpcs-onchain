@@ -3,14 +3,15 @@
 use lpevm_field::FieldId;
 
 use crate::claim;
+use crate::hash::{self, H40_BYTES, RATE};
 use crate::program::*;
 
-/// What a program is run on: the public input, the stream, and the frame payloads it reads as public data (their
-/// 32-byte words, in [`Program::frame_reads`] order).
+/// What a program is run on: the public input, the resolved claim the seed hashes (the proof frame's `k ‖ m ‖ key ‖
+/// msg`, whose message gives the public input through the contract's adapter), and the stream.
 pub struct Inputs<'a> {
     pub public: [u8; 32],
+    pub claim: &'a [u8],
     pub stream: &'a [u8],
-    pub frame_words: &'a [[u8; 32]],
 }
 
 /// A run of a program.
@@ -20,8 +21,10 @@ pub struct Evaluation {
     pub values: Vec<[u8; 32]>,
     /// The checks that do not hold, by their index in [`Program::checks`].
     pub failed: Vec<usize>,
-    /// The claims it checks declared, encoded, in order (a claims program).
+    /// The claims its statement hashes after the given ones, encoded, in order.
     pub claims: Vec<Vec<u8>>,
+    /// The statement it returns (a statement program).
+    pub statement: Option<[u8; H40_BYTES]>,
     /// The words it returns (a returning program).
     pub outputs: Vec<[u8; 32]>,
 }
@@ -77,13 +80,21 @@ fn u64_word(v: u64) -> [u8; 32] {
     w
 }
 
-/// The seed: `Keccak-256(name ‖ iv ‖ public ‖ frame words)`.
-pub fn seed(program: &Program, public: &[u8; 32], frame_words: &[[u8; 32]]) -> [u8; 32] {
-    let mut pre = program.transcript.name.0.clone();
-    pre.extend_from_slice(&program.transcript.iv.0);
-    pre.extend_from_slice(public);
-    frame_words.iter().for_each(|w| pre.extend_from_slice(w));
-    crate::keccak256(&pre)
+/// The seed's chain hash: of `name ‖ iv ‖ claim` (its whole rate).
+pub fn seed(program: &Program, claim: &[u8]) -> [u8; RATE] {
+    hash::chain_rate(&[&program.transcript.name.0, &program.transcript.iv.0, claim])
+}
+
+/// The word of a state's bytes `8 .. 40`: a state node's value.
+fn state_word(rate: &[u8; RATE]) -> [u8; 32] {
+    rate[8..40].try_into().expect("32 bytes")
+}
+
+/// A 24-byte challenge as a word.
+fn element_word(bytes: &[u8; 24]) -> [u8; 32] {
+    let mut w = [0u8; 32];
+    w[8..].copy_from_slice(bytes);
+    w
 }
 
 /// Run `program` on `inputs`.
@@ -95,15 +106,10 @@ pub fn evaluate(program: &Program, inputs: &Inputs) -> Result<Evaluation, Mismat
             program.stream_len
         )));
     }
-    if inputs.frame_words.len() != program.frame_reads.len() {
-        return Err(Mismatch(format!(
-            "{} frame words, not {}",
-            inputs.frame_words.len(),
-            program.frame_reads.len()
-        )));
-    }
     let field: FieldId = program.field;
     let mut values: Vec<[u8; 32]> = Vec::with_capacity(program.nodes.len());
+    // Each state node's rate: the next step hashes its first 40 bytes, a wide challenge reads it.
+    let mut rates: Vec<Option<[u8; RATE]>> = vec![None; program.nodes.len()];
     for node in &program.nodes {
         let v = |id: u32| values[id as usize];
         let value = match *node {
@@ -111,10 +117,6 @@ pub fn evaluate(program: &Program, inputs: &Inputs) -> Result<Evaluation, Mismat
             Node::Public(k) => {
                 let k = k as usize;
                 u64_word(u64::from_be_bytes(inputs.public[8 * k..8 * k + 8].try_into().unwrap()))
-            }
-            Node::Frame(j, l) => {
-                let (w, l) = (&inputs.frame_words[j as usize], l as usize);
-                u64_word(u64::from_be_bytes(w[8 * l..8 * l + 8].try_into().unwrap()))
             }
             Node::Input { offset, len } => {
                 let mut w = [0u8; 32];
@@ -127,13 +129,23 @@ pub fn evaluate(program: &Program, inputs: &Inputs) -> Result<Evaluation, Mismat
                 std::array::from_fn(|i| x[i] ^ y[i])
             }
             Node::Mul(a, b) => field.mul_words(&v(a), &v(b)),
-            Node::Seed => seed(program, &inputs.public, inputs.frame_words),
+            Node::Seed => {
+                let rate = seed(program, inputs.claim);
+                rates[values.len()] = Some(rate);
+                state_word(&rate)
+            }
             Node::Absorb { state, from, to } => {
-                let mut pre = v(state).to_vec();
-                pre.extend_from_slice(&inputs.stream[from as usize..to as usize]);
-                crate::keccak256(&pre)
+                let before = rates[state as usize].expect("a state's hash");
+                let data = &inputs.stream[from as usize..to as usize];
+                let rate = hash::chain_rate(&[&hash::state_of(&before), data]);
+                rates[values.len()] = Some(rate);
+                state_word(&rate)
             }
             Node::Low { state, bits } => mask_low(&v(state), bits as usize),
+            Node::Wide { state, k } => {
+                let rate = rates[state as usize].expect("a step's hash");
+                element_word(&hash::challenge(&rate, k as usize))
+            }
             Node::Bits { of, shift, width } => mask_low(&shr(&v(of), shift as usize), width as usize),
             Node::Shr { of, shift } => shr(&v(of), shift as usize),
         };
@@ -154,23 +166,31 @@ pub fn evaluate(program: &Program, inputs: &Inputs) -> Result<Evaluation, Mismat
         Word::Const(b) => b.0,
         Word::Stream(at) => inputs.stream[at as usize..at as usize + 32].try_into().unwrap(),
     };
-    let (claims, outputs) = match &program.ending {
-        Ending::Claims(cs) => {
-            let claims = cs
+    let (claims, statement, outputs) = match &program.ending {
+        Ending::Statement { given, claims } => {
+            let claims: Vec<Vec<u8>> = claims
                 .iter()
                 .map(|c| {
                     let point: Vec<[u8; 32]> = c.point.iter().map(word).collect();
-                    claim::encode(field, &word(&c.root), &word(&c.ood), &point, &word(&c.value))
+                    let root = claim::root_bytes(&[word(&c.root[0]), word(&c.root[1])]);
+                    claim::encode(field, &root, &word(&c.ood), &point, &word(&c.value))
                 })
                 .collect();
-            (claims, Vec::new())
+            let mut hashes: Vec<[u8; H40_BYTES]> = inputs.stream[..H40_BYTES * *given as usize]
+                .chunks(H40_BYTES)
+                .map(|h| h.try_into().expect("40 bytes"))
+                .collect();
+            hashes.extend(claims.iter().map(|c| hash::claim_hash(c)));
+            let statement = hash::statement_of_hashes(&hashes);
+            (claims, Some(statement), Vec::new())
         }
-        Ending::Return(ws) => (Vec::new(), ws.iter().map(word).collect()),
+        Ending::Return(ws) => (Vec::new(), None, ws.iter().map(word).collect()),
     };
     Ok(Evaluation {
         values,
         failed,
         claims,
+        statement,
         outputs,
     })
 }

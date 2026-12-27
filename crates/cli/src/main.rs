@@ -11,14 +11,15 @@ use lpevm_machine::Config;
 const HELP: &str = "lpevm: recorded verifiers to EVM contracts
 
   lpevm compile <program.json> [--adapter raw|statement-root] [--measure] [--deploy]
-      (the adapter defaults to raw: leanPCS's calldata, the public input given)
+      (the adapter defaults to raw: leanPCS's calldata, the public input the proof frame's message)
       the contract's runtime code (or, with --deploy, its creation code) as hex on stdout
   lpevm adapter <fixture-dir>
       the public-input adapter the fixture's instance names, on stdout
   lpevm interface <fixture-dir> <name>
       a Solidity interface with NatSpec for the fixture's contract (calldata, checks, limitations) on stdout
   lpevm verify <fixture-dir> [--field-mul-gas N]
-      run the fixture's proof on the test machine; exit 1 unless the contract accepts it
+      run the fixture's leanPCS proof frame on the test machine (LEANPCS_VERIFIER, the contract its PIOP contract);
+      exit 1 unless it is accepted
   lpevm report <fixture-dir> <name> <out-dir> [--field-mul-gas N]
       write <out-dir>/<name>.json and <out-dir>/<name>.md
   lpevm check-gas <fixture-dir> <name> <gas-dir> [--baseline <dir>]
@@ -90,21 +91,21 @@ fn main() {
             let f = fixture(&args[1]);
             let adapter = f.adapter();
             let contract = f.contract(adapter.as_ref(), false);
-            let out = lpevm_machine::call(
-                config(&args, f.program.field),
-                &contract.code,
-                &f.calldata(adapter.as_ref()),
-                &f.frame(),
-            );
-            if out.attests() {
-                println!(
-                    "accepted: execution {} gas, code {} B",
+            let v = f.verify(config(&args, f.program.field), &contract.code);
+            match (v.accepted, v.outcome) {
+                (true, Some(out)) => println!(
+                    "accepted: limits.execution {} gas (the cold access included), code {} B",
                     out.execution,
                     contract.code.len()
-                );
-            } else {
-                println!("rejected: {}", out.failure.unwrap_or_default());
-                std::process::exit(1);
+                ),
+                (_, out) => {
+                    let why = out.map(|o| o.failure.unwrap_or_else(|| "another statement".into()));
+                    println!(
+                        "rejected: {}",
+                        why.unwrap_or_else(|| "not a leanPCS proof frame".into())
+                    );
+                    std::process::exit(1);
+                }
             }
         }
         Some("report") if args.len() >= 4 => {
@@ -170,8 +171,8 @@ fn main() {
             }
             if broken.is_empty() {
                 println!(
-                    "gas within thresholds: execution {}, pre-#15-draft tx {}, code {} B",
-                    report.execution, report.tx_main.total, report.code_bytes
+                    "gas within thresholds: execution {}, proof frame gas {}, code {} B",
+                    report.execution, report.tx.total, report.code_bytes
                 );
             } else {
                 broken.iter().for_each(|b| println!("threshold broken: {b}"));

@@ -4,20 +4,21 @@
 //! Export leanPCS's own π2 instance in this toolbox's formats:
 //! `export_reference_pi2 <leanPCS checkout>/crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt <out-dir>`.
 //!
-//! The instance is leanPCS's reference shape: π2 over the real π1-rec4 proof of its committed vector (the Keccak VM, 128
-//! signatures), as its `real_end_to_end` test builds it. The export proves π2 on that proof, opens and verifies π2's
-//! four claims, and checks, before writing: leanPCS's contract accepts the proof with exactly the seven claims
-//! declared (π1's three, from the vector, and π2's four); this toolbox's evaluator of the translated program accepts it
-//! and computes the claims the frame declares. It writes `program.json`, `instance.json` (the `raw` adapter: leanPCS's
-//! calldata, the public input given), `proof.json` and `oracle.json` (leanPCS's π2 contract and its execution gas).
+//! The instance is leanPCS's reference shape: π2, in D8t's rows of 8 (the deployed rows), over the real π1-rec4 proof
+//! of its committed vector (the Keccak VM, 128 signatures), as its `real_end_to_end` test builds it. The export proves
+//! π2 on that proof, opens and verifies π2's three claims, and checks, before writing: leanPCS's contract returns the
+//! statement of the six claims the block proves (π1's three, from the vector, and π2's three), and its proof frame
+//! is accepted with exactly the gas it needs; the proof, the contract and the gas are leanPCS's pinned ones; this
+//! toolbox's evaluator of the translated program accepts the proof and computes the same claims and statement. It
+//! writes `program.json`, `instance.json` (the `raw` adapter: the proof frame's message is the public input),
+//! `proof.json` and `oracle.json` (leanPCS's π2 contract and its gas in the pure context).
 //!
-//! The vector must be the one at the pinned commit (README: "Adding or refreshing an instance"). Proving takes about
-//! 12 GB of memory.
+//! The vector must be the one at the pinned commit (README: "Adding or refreshing an instance").
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use leanvm_rec::circuit::compile::{Inputs, pi2};
+use leanvm_rec::circuit::compile::{Inputs, LOG_WIDTH, pi2};
 use leanvm_rec::pi2::adapt;
 use leanvm_rec::pi2::contract::{self, Instance, record_verifier};
 use leanvm_rec::pi2::prover::{self, Setup, claims_hold, open, prove, verify_openings};
@@ -26,8 +27,8 @@ use leanvm_statement::shapes::PROGRAM_IV;
 use leanvm_univariate::Shape;
 use leanvm_univariate::contract::{SetupRoots, record_verifier_with};
 use lpevm_ir::format::{self, Oracle, ProofFixture};
-use lpevm_ir::hex::{B32, Bytes};
-use pcs_claim::PcsClaim;
+use lpevm_ir::hex::{B32, B40, Bytes};
+use pcs_claim::lean_pcs::PcsClaim;
 use primitives::field::F192;
 
 /// π1's proof as leanPCS's vector file holds it.
@@ -42,7 +43,19 @@ struct Vector {
 }
 
 /// The SHA-256 of `keccak128_rec4.txt` at the pinned commit: the export is of that vector alone.
-const VECTOR_SHA256: &str = "90943d12fa4ae4ac65cf4bfb64bd159d54cc404d5145c1c50512fcf3a6fb641e";
+const VECTOR_SHA256: &str = "3a058b71cec86d8db3f18ee2ae1fde4711fe6c1e53c28c99cc947da2710de9cd";
+
+/// leanPCS's pins of π2 over this vector in D8t's rows (`crates/leanvm/rec/tests/pi2_real.rs`, `PINS`): the
+/// Keccak-256 of the stream, the two roots, the Keccak-256 of the openings and of the contract's bytecode; the proof
+/// frame's `limits.execution`, standard and paid gas.
+const PINS: [&str; 5] = [
+    "f2a6c49755a4183d09f50450290271a76c27281a22664be805855e42447b4f56",
+    "fd526a0c80b40453e9185f74ddfbfec6f32bfb9ef594858ccb89aa6e1fb8f6e2910b7b6be3690934",
+    "4dc0ebe334df098aa7e65f22b427aef48a77399c38e29e026570bac5efe83a29710d1f46f29c477e",
+    "03cc85254b9ba7e96d23cf65c8966389c7991d1bc59228a42d09a9c72b2ab185",
+    "a31a475070ecbd5fe0198d24782924aab651a7a283be6c82b2332e378a9c34f3",
+];
+const PINNED_GAS: (u64, u64, u64) = (24_626, 38_602, 41_480);
 
 /// Where π1's stream starts in the vector's calldata: after the selector and the public input.
 const PI1_STREAM_AT: usize = 4 + 32;
@@ -114,7 +127,7 @@ fn run(vector: &Path, out: &Path) {
         "the vector's calldata carries its public input"
     );
 
-    // π2's circuit over π1's recorded verifier, on π1's proof.
+    // π2's circuit, in D8t's rows, over π1's recorded verifier, on π1's proof.
     let setup_claim = PcsClaim::decode(&v.claims[2]).expect("a well-formed setup claim");
     let roots = SetupRoots {
         f: setup_claim.root,
@@ -128,6 +141,7 @@ fn run(vector: &Path, out: &Path) {
             public: v.public,
             stream: &v.calldata[PI1_STREAM_AT..],
         },
+        LOG_WIDTH,
     );
     assert_eq!(
         c.finished.circuit.check(&c.finished.witness, &c.public),
@@ -156,12 +170,13 @@ fn run(vector: &Path, out: &Path) {
         "the instance's IV"
     );
 
-    // π2's proof and its four claims, opened and verified.
+    // π2's proof, its seed over the proof frame's resolved claim, and its three claims, opened and verified.
     let t = std::time::Instant::now();
-    let proved = prove(&circuit, &spec, &setup, &inst.iv, &public_input, &values, &witness);
+    let claim = contract::claim_of(&public_input);
+    let proved = prove(&circuit, &spec, &setup, &inst.iv, &claim, &values, &witness);
     assert_eq!(
         claims_hold(&proved, &setup),
-        [true; 4],
+        vec![true; spec.claims()],
         "π2's claims hold on its stacks"
     );
     let stream = proved.stream.clone();
@@ -177,7 +192,8 @@ fn run(vector: &Path, out: &Path) {
         stream.len()
     );
 
-    // The frame: π1's three claims (payloads 0..2), then π2's four.
+    // The statement's claims: π1's three (the vector's), then π2's three. Those π2's circuit hashes start its stream.
+    let recorded = record_verifier(&spec);
     let pi1: Vec<PcsClaim> = v
         .claims
         .iter()
@@ -185,96 +201,101 @@ fn run(vector: &Path, out: &Path) {
         .collect();
     let pi2_claims = prover::claims(circuit.log_n, &reduced, &roots, &setup.root(), setup.ood());
     let block: Vec<PcsClaim> = pi1.iter().chain(pi2_claims.iter()).cloned().collect();
-    let frame: Vec<Vec<u8>> = block.iter().map(PcsClaim::encode).collect();
-    assert_eq!(frame[..3], v.claims[..], "π1's claims round-trip");
-    let hashed: Vec<[u8; 32]> = contract::frame_payloads(&spec)
-        .iter()
-        .map(|&p| lpevm_ir::keccak256(&frame[p as usize]))
-        .collect();
-    assert_eq!(
-        hashed,
-        prover::frame_words(&values),
-        "π2's public claim hashes are of the vector's claims"
-    );
-
-    // leanPCS's contract accepts the proof with exactly these claims declared: the oracle.
-    let recorded = record_verifier(&spec);
-    let data = contract::calldata(&public_input, &stream);
-    let (accepted, execution) = contract::verifying_execution(&inst, &recorded, &data, &block);
-    assert!(accepted, "leanPCS's π2 contract accepts");
+    let claims: Vec<Vec<u8>> = block.iter().map(PcsClaim::encode).collect();
+    assert_eq!(claims[..3], v.claims[..], "π1's claims round-trip");
     let expected = contract::expected_claims(&inst, &recorded, &reduced, &stream);
-    let payloads = contract::payloads(&inst);
-    assert_eq!(payloads.len(), expected.len(), "a claim per payload");
-    for (&p, claim) in payloads.iter().zip(&expected) {
-        assert_eq!(block[p], *claim, "payload {p}");
-    }
+    let given = block.len() - expected.len();
+    assert_eq!(
+        block[given..],
+        expected[..],
+        "the claims the contract encodes are the block's last"
+    );
+    assert_eq!(given, lpevm_leanpcs::pi2::given_hashes(&spec), "the given claim hashes");
+
+    // leanPCS's contract returns their statement, and its proof frame is accepted with exactly the gas it needs: the
+    // oracle. The proof, the contract and the gas are leanPCS's pinned ones.
+    let data = contract::calldata(&claim, &stream);
+    let statement = contract::run(&inst, &recorded, &data).expect("leanPCS's contract returns a statement");
+    assert_eq!(
+        statement,
+        lpevm_ir::hash::pcs_statement(&claims),
+        "the statement of the six claims"
+    );
+    let framed = contract::frame(&data, &statement);
+    let (accepted, execution) = contract::frame_execution(&inst, &recorded, &framed);
+    assert!(accepted, "LEANPCS_VERIFIER accepts leanPCS's frame with its exact gas");
+    let gas = contract::transaction_of(&framed, execution);
+    let code = lpevm_leanpcs::pi2::oracle_code(&inst, &recorded);
+    let hex = lpevm_ir::hex::encode;
+    let keccak = |b: &[u8]| hex(&lpevm_ir::keccak256(b));
+    assert_eq!(
+        [
+            keccak(&stream),
+            hex(&roots[0]),
+            hex(&roots[1]),
+            keccak(&openings.proofs.concat()),
+            keccak(&code),
+        ],
+        PINS.map(String::from),
+        "leanPCS's pinned proof and contract"
+    );
+    assert_eq!((execution, gas.standard, gas.total), PINNED_GAS, "leanPCS's pinned gas");
+    let piop_execution = execution - lpevm_machine::COLD_ACCOUNT_ACCESS;
     println!(
-        "EXPORT leanPCS's contract accepts: execution {execution}, calldata {} B",
-        data.len()
+        "EXPORT leanPCS's contract: statement returned, PIOP {piop_execution}, frame {} B, paid {} (pinned)",
+        framed.len(),
+        gas.total
     );
 
     // This toolbox's program, and its evaluator on the same proof.
     let program = lpevm_leanpcs::pi2::program(&inst, &recorded).expect("π2 translates");
-    let frame_words: Vec<[u8; 32]> = program
-        .frame_reads
-        .iter()
-        .map(|&p| lpevm_ir::keccak256(&frame[p as usize]))
-        .collect();
     let e = lpevm_ir::eval::evaluate(
         &program,
         &lpevm_ir::eval::Inputs {
             public: public_input,
+            claim: &claim,
             stream: &stream,
-            frame_words: &frame_words,
         },
     )
     .expect("the inputs fit");
     assert!(e.holds(), "the evaluator accepts");
-    let mut ours: Vec<usize> = program.claims().iter().map(|c| c.payload as usize).collect();
-    ours.sort();
-    let mut theirs = payloads.clone();
-    theirs.sort();
-    assert_eq!(ours, theirs, "the program checks exactly π2's claims");
-    assert_eq!(e.claims.len(), ours.len(), "the evaluator computes every claim");
-    for (claim, bytes) in program.claims().iter().zip(&e.claims) {
-        assert_eq!(
-            &frame[claim.payload as usize], bytes,
-            "the evaluator's claim at payload {}",
-            claim.payload
-        );
-    }
+    assert_eq!(e.claims, claims[given..], "the evaluator's claims");
+    assert_eq!(e.statement, Some(statement), "the evaluator's statement");
     println!(
-        "EXPORT program: {} nodes, {} checks, {} claims checked, frame reads {:?}",
+        "EXPORT program: {} nodes, {} checks, {given} claim hashes given, {} claims encoded",
         program.nodes.len(),
         program.checks.len(),
         program.claims().len(),
-        program.frame_reads
     );
 
     let digest = B32(program.digest());
     let mut params = BTreeMap::new();
     params.insert("vector".to_string(), name.clone());
     params.insert("vector_sha256".to_string(), VECTOR_SHA256.to_string());
+    params.insert("pi2_rows".to_string(), format!("D8t (2^{LOG_WIDTH} positions a row)"));
     params.insert("pi2_log_n".to_string(), circuit.log_n.to_string());
     params.insert("stream_bytes".to_string(), stream.len().to_string());
-    let description =
-        format!("leanPCS's pi2 over its reference pi1-rec4 proof (vector {name}: the Keccak VM, 128 signatures)");
-    let instance = lpevm_leanpcs::pi2::instance_params(&description, &program, "raw", frame.len(), params.clone());
+    let description = format!(
+        "leanPCS's pi2 in D8t's rows over its reference pi1-rec4 proof (vector {name}: the Keccak VM, 128 signatures)"
+    );
+    let instance = lpevm_leanpcs::pi2::instance_params(&description, &program, "raw", params.clone());
     let fixture = ProofFixture {
         description,
         program_sha256: digest,
+        key: Bytes(contract::PIOP.to_vec()),
         statement: None,
         root: None,
         public_input: B32(public_input),
         stream: Bytes(stream),
-        frame: frame.into_iter().map(Bytes).collect(),
+        claims: claims.into_iter().map(Bytes).collect(),
+        pcs_statement: B40(statement),
         params,
     };
     let oracle = Oracle {
-        description: "leanPCS's pi2 contract (evm_link), verifying build".into(),
+        description: "leanPCS's pi2 PIOP contract (evm_link), verifying build".into(),
         program_sha256: digest,
-        code: Bytes(lpevm_leanpcs::pi2::oracle_code(&inst, &recorded)),
-        execution_gas: execution,
+        code: Bytes(code),
+        execution_gas: piop_execution,
         params: BTreeMap::from([("leanpcs_rev".to_string(), lpevm_leanpcs::pi2::LEANPCS_REV.to_string())]),
     };
     std::fs::create_dir_all(out).expect("the output directory");

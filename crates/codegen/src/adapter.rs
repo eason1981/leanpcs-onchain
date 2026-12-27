@@ -1,30 +1,33 @@
-//! Public-input adapters: what the contract's calldata starts with, and how the program's 32-byte public input is
-//! computed from it. The program reads the public input through the adapter alone (its words, and its bytes for the
-//! transcript's seed), so a caller can be made to give the public input's preimage instead of the public input.
+//! Public-input adapters: what the proof frame's message (`msg`, in the resolved claim the contract's calldata starts
+//! with) holds, and how the program's 32-byte public input is computed from it. The program reads the public input's
+//! words through the adapter alone (the seed hashes the resolved claim as it is), so a claim can carry the public
+//! input's preimage instead of the public input.
 
 use lpevm_ir::keccak256;
 
 use crate::op::*;
 
-/// Computes the public input from the calldata's first [`PublicInputAdapter::prefix_len`] bytes, in Rust and in EVM
-/// code. The code may keep the public input in its memory word `slot` ([`PublicInputAdapter::memory_words`]).
+/// Computes the public input from the message ([`PublicInputAdapter::prefix_len`] bytes, at calldata offset `msg_at`),
+/// in Rust and in EVM code. The code may keep the public input in its memory word `slot`
+/// ([`PublicInputAdapter::memory_words`]), and use memory `0 .. buffer_bytes()` in its entry code.
 pub trait PublicInputAdapter: Sync {
     /// The name instance files record.
     fn name(&self) -> &'static str;
+    /// The message's bytes (32 to 64, the proof frame's `m`).
     fn prefix_len(&self) -> usize;
     /// Memory words it keeps (0 or 1).
     fn memory_words(&self) -> usize;
-    /// The public input of a calldata prefix.
+    /// Memory from 0 its entry code uses as scratch.
+    fn buffer_bytes(&self) -> usize;
+    /// The public input of a message.
     fn public_input(&self, prefix: &[u8]) -> [u8; 32];
     /// Code run once, first (memory is fresh: zero everywhere), that computes what the other methods' code reads.
-    fn entry_code(&self, slot: usize) -> Vec<u8>;
+    fn entry_code(&self, msg_at: usize, slot: usize) -> Vec<u8>;
     /// Code that pushes word `k` of the public input (bytes `8k .. 8k + 8`, a number).
-    fn word_code(&self, k: u8, slot: usize) -> Vec<u8>;
-    /// Code that writes the public input's 32 bytes to memory at `dest`.
-    fn copy_code(&self, dest: usize, slot: usize) -> Vec<u8>;
+    fn word_code(&self, k: u8, msg_at: usize, slot: usize) -> Vec<u8>;
 }
 
-/// The public input is the calldata's first 32 bytes (the layout leanPCS's contracts take): the caller gives it.
+/// The message is the public input (the layout leanPCS's contracts take): the caller gives it.
 pub struct Raw;
 
 impl PublicInputAdapter for Raw {
@@ -37,27 +40,27 @@ impl PublicInputAdapter for Raw {
     fn memory_words(&self) -> usize {
         0
     }
+    fn buffer_bytes(&self) -> usize {
+        0
+    }
     fn public_input(&self, prefix: &[u8]) -> [u8; 32] {
         prefix.try_into().expect("32 bytes")
     }
-    fn entry_code(&self, _slot: usize) -> Vec<u8> {
+    fn entry_code(&self, _msg_at: usize, _slot: usize) -> Vec<u8> {
         Vec::new()
     }
-    fn word_code(&self, k: u8, _slot: usize) -> Vec<u8> {
+    fn word_code(&self, k: u8, msg_at: usize, _slot: usize) -> Vec<u8> {
         [
-            &push_usize(8 * k as usize)[..],
+            &push_usize(msg_at + 8 * k as usize)[..],
             &[CALLDATALOAD],
             &push_usize(192),
             &[SHR],
         ]
         .concat()
     }
-    fn copy_code(&self, dest: usize, _slot: usize) -> Vec<u8> {
-        [&push_usize(32)[..], &[PUSH0], &push_usize(dest), &[CALLDATACOPY]].concat()
-    }
 }
 
-/// The calldata starts with a statement's digest `S` and a root `R` (32 bytes each); the public input is
+/// The message is a statement's digest `S` and a root `R` (32 bytes each); the public input is
 /// `Keccak-256(S ‖ R ‖ 0^64)` with the bytes of each 8-byte group reversed (the verifier reads its four big-endian
 /// words; the digest's are little-endian). The contract computes it, so a caller cannot give a public input that is
 /// not the hash of a pair in this order.
@@ -129,14 +132,17 @@ impl PublicInputAdapter for StatementRootBinding {
     fn memory_words(&self) -> usize {
         1
     }
+    fn buffer_bytes(&self) -> usize {
+        128
+    }
     fn public_input(&self, prefix: &[u8]) -> [u8; 32] {
         let s: [u8; 32] = prefix[..32].try_into().expect("S");
         let r: [u8; 32] = prefix[32..64].try_into().expect("R");
         self.bind(&s, &r)
     }
-    fn entry_code(&self, slot: usize) -> Vec<u8> {
+    fn entry_code(&self, msg_at: usize, slot: usize) -> Vec<u8> {
         // S ‖ R to memory 0..64; 64..128 are fresh zeros.
-        let mut code = [&push_usize(64)[..], &[PUSH0, PUSH0, CALLDATACOPY]].concat();
+        let mut code = [&push_usize(64)[..], &push_usize(msg_at), &[PUSH0, CALLDATACOPY]].concat();
         code.extend([&push_usize(128)[..], &[PUSH0, KECCAK256]].concat());
         if self.flip {
             code.extend(flip8_code());
@@ -144,7 +150,7 @@ impl PublicInputAdapter for StatementRootBinding {
         code.extend([&push_usize(slot)[..], &[MSTORE]].concat());
         code
     }
-    fn word_code(&self, k: u8, slot: usize) -> Vec<u8> {
+    fn word_code(&self, k: u8, _msg_at: usize, slot: usize) -> Vec<u8> {
         [
             &push_usize(slot + 8 * k as usize)[..],
             &[MLOAD],
@@ -152,8 +158,5 @@ impl PublicInputAdapter for StatementRootBinding {
             &[SHR],
         ]
         .concat()
-    }
-    fn copy_code(&self, dest: usize, slot: usize) -> Vec<u8> {
-        [&push_usize(slot)[..], &[MLOAD], &push_usize(dest), &[MSTORE]].concat()
     }
 }

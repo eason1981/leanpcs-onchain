@@ -3,11 +3,12 @@
 //!
 //! - the fixture's files are pinned (`SHA256SUMS`) and of one program;
 //! - the Rust side: the instance's adapter gives the fixture's public input, the evaluator accepts the proof and
-//!   computes the claims the frame declares;
-//! - the contract (the instance's adapter, as deployed) accepts it, and rejects every tampering below;
+//!   computes the claims and the statement the proof records;
+//! - the contract (the instance's adapter, as deployed) returns the statement, `LEANPCS_VERIFIER` accepts its proof
+//!   frame with exactly the gas it needs, and every tampering below is rejected;
 //! - the differential: the same program compiled with the `raw` layout, and leanPCS's own contract for the instance
-//!   (the oracle), accept and reject the same calldata and frames, on this toolbox's machine and on leanPCS's, and
-//!   their gas is within 15%;
+//!   (the oracle), return the same on the same input, on this toolbox's machine and on leanPCS's, and their gas is
+//!   within 15%;
 //! - the `statement-root` binding, for the instances that take it;
 //! - the measuring build returns every claim field and checked value, word for word the evaluator's.
 
@@ -16,8 +17,9 @@ use std::path::{Path, PathBuf};
 use lpevm_cli::Fixture;
 use lpevm_codegen::{Options, PublicInputAdapter, Raw, StatementRootBinding, compile};
 use lpevm_ir::eval::{Inputs, evaluate};
+use lpevm_ir::hash::pcs_statement;
 use lpevm_ir::{Ending, Node, Word, keccak256};
-use lpevm_machine::{Config, Frame, PcsFrame};
+use lpevm_machine::{Config, Frame, TX_MAX_GAS_LIMIT};
 use sha2::{Digest, Sha256};
 
 /// `LPEVM_FIXTURES` (a relative path from the workspace's root), or the workspace's `fixtures/`.
@@ -75,14 +77,14 @@ fn the_fixtures_are_pinned() {
     assert_eq!(pinned, expected, "each instance's four files pinned");
 }
 
-/// The Rust side: the binding, the evaluator, the claims.
+/// The Rust side: the binding, the evaluator, the claims and the statement.
 #[test]
 fn rust_side() {
     for (name, f) in fixtures() {
         let adapter = f.adapter();
-        let prefix = lpevm_gas::prefix_of(adapter.as_ref(), &f.proof);
+        let msg = lpevm_gas::msg_of(adapter.as_ref(), &f.proof);
         assert_eq!(
-            adapter.public_input(&prefix),
+            adapter.public_input(&msg),
             f.proof.public_input.0,
             "{name}: the adapter's public input"
         );
@@ -95,47 +97,32 @@ fn rust_side() {
                 "{name}: Keccak-256(S ‖ R ‖ 0^64), each 8 bytes reversed"
             );
         }
-        let words = frame_words(&f, &claims_of(&f));
+        let input = f.input(adapter.as_ref());
         let e = evaluate(
             &f.program,
             &Inputs {
                 public: f.proof.public_input.0,
+                claim: &input[..input.len() - f.proof.stream.0.len()],
                 stream: &f.proof.stream.0,
-                frame_words: &words,
             },
         )
         .unwrap();
         assert!(e.holds(), "{name}: the evaluator accepts");
-        assert!(!f.program.claims().is_empty(), "{name}: claims checked");
+        assert!(!f.program.claims().is_empty(), "{name}: claims encoded");
+        let given = f.program.given();
+        let encoded: Vec<&Vec<u8>> = f.proof.claims[given..].iter().map(|c| &c.0).collect();
         assert_eq!(
-            e.claims.len(),
-            f.program.claims().len(),
-            "{name}: the evaluator computes every claim"
+            e.claims.iter().collect::<Vec<_>>(),
+            encoded,
+            "{name}: the claims the contract encodes"
         );
-        for (c, bytes) in f.program.claims().iter().zip(&e.claims) {
-            assert_eq!(
-                &f.proof.frame[c.payload as usize].0, bytes,
-                "{name}: payload {}",
-                c.payload
-            );
-        }
+        assert_eq!(e.statement, Some(f.proof.pcs_statement.0), "{name}: the statement");
     }
 }
 
-fn claims_of(f: &Fixture) -> Vec<Vec<u8>> {
-    f.proof.frame.iter().map(|c| c.0.clone()).collect()
-}
-
-fn frame_words(f: &Fixture, frame: &[Vec<u8>]) -> Vec<[u8; 32]> {
-    f.program
-        .frame_reads
-        .iter()
-        .map(|&p| keccak256(&frame[p as usize]))
-        .collect()
-}
-
 /// The three contracts and the two machines.
-struct Runs {
+struct Runs<'a> {
+    f: &'a Fixture,
     /// Ours with the instance's adapter, as deployed.
     deployed: Vec<u8>,
     raw: Vec<u8>,
@@ -143,9 +130,10 @@ struct Runs {
     config: Config,
 }
 
-impl Runs {
-    fn new(f: &Fixture) -> Self {
+impl<'a> Runs<'a> {
+    fn new(f: &'a Fixture) -> Self {
         Self {
+            f,
             deployed: f.contract(f.adapter().as_ref(), false).code,
             raw: f.contract(&Raw, false).code,
             oracle: f.oracle.as_ref().expect("an oracle").code.0.clone(),
@@ -153,65 +141,89 @@ impl Runs {
         }
     }
 
-    /// Ours as deployed, with the adapter's calldata.
-    fn deployed(&self, data: &[u8], frame: &PcsFrame) -> bool {
-        lpevm_machine::call(self.config, &self.deployed, data, frame).attests()
+    fn statement(&self) -> Option<Vec<u8>> {
+        Some(self.f.proof.pcs_statement.0.to_vec())
     }
 
-    /// Ours and the oracle with the raw layout, on both machines: they must agree. Their verdict and gas.
-    fn raw(&self, data: &[u8], frame: &PcsFrame) -> (bool, u64, u64) {
-        let up = up_frame(frame);
-        let ours = lpevm_machine::call(self.config, &self.raw, data, frame);
-        let theirs = lpevm_machine::call(self.config, &self.oracle, data, frame);
-        let ours_up = evm_link::machine::call(&self.raw, &[], data, &up);
-        let theirs_up = evm_link::machine::call(&self.oracle, &[], data, &up);
-        let verdicts = [ours.attests(), theirs.attests(), ours_up.attests(), theirs_up.attests()];
-        assert!(
-            verdicts.iter().all(|&v| v == verdicts[0]),
-            "all four agree: {verdicts:?}"
-        );
-        if verdicts[0] {
+    /// Ours as deployed, in the pure context: what it returns.
+    fn deployed(&self, input: &[u8]) -> Option<Vec<u8>> {
+        let chain = self.f.chain(self.config, &self.deployed);
+        chain.execute_pure(self.f.address(), input, TX_MAX_GAS_LIMIT).output
+    }
+
+    /// Ours and the oracle with the raw layout, on both machines: they must return the same. What they return, and
+    /// their gas.
+    fn raw(&self, input: &[u8]) -> (Option<Vec<u8>>, u64, u64) {
+        let at = self.f.address();
+        let ours = self
+            .f
+            .chain(self.config, &self.raw)
+            .execute_pure(at, input, TX_MAX_GAS_LIMIT);
+        let theirs = self
+            .f
+            .chain(self.config, &self.oracle)
+            .execute_pure(at, input, TX_MAX_GAS_LIMIT);
+        let up = |code: &[u8]| {
+            let mut chain = evm_link::machine::Chain::default();
+            chain.install(at, code);
+            chain.execute_pure(at, input, TX_MAX_GAS_LIMIT)
+        };
+        let (ours_up, theirs_up) = (up(&self.raw), up(&self.oracle));
+        let outputs = [&ours.output, &theirs.output, &ours_up.output, &theirs_up.output];
+        assert!(outputs.iter().all(|o| *o == outputs[0]), "all four agree");
+        if ours.output.is_some() {
             assert_eq!(ours.execution, ours_up.execution, "the machines' gas");
             assert_eq!(theirs.execution, theirs_up.execution, "the machines' gas");
         }
-        (verdicts[0], ours.execution, theirs.execution)
+        (ours.output, ours.execution, theirs.execution)
     }
 
-    /// The deployed build and the raw layout's four runs on the same frame: they must agree.
-    fn both(&self, frame: &PcsFrame, deployed: &[u8], raw: &[u8]) -> bool {
-        let a = self.deployed(deployed, frame);
-        let b = self.raw(raw, frame).0;
-        assert_eq!(a, b, "the two layouts agree");
+    /// `LEANPCS_VERIFIER` with ample gas on frame `data` (the deployed layout) and `raw` (the raw layout's, the three
+    /// raw-layout PIOP contracts' verdicts on both machines agreeing): the two layouts must agree.
+    fn verify(&self, data: &[u8], raw: &[u8]) -> bool {
+        let a = self
+            .f
+            .chain(self.config, &self.deployed)
+            .leanpcs_verifier(data, TX_MAX_GAS_LIMIT)
+            .accepted;
+        let at = self.f.address();
+        let mut verdicts = Vec::new();
+        for code in [&self.raw, &self.oracle] {
+            verdicts.push(
+                self.f
+                    .chain(self.config, code)
+                    .leanpcs_verifier(raw, TX_MAX_GAS_LIMIT)
+                    .accepted,
+            );
+            let mut up = evm_link::machine::Chain::default();
+            up.install(at, code);
+            verdicts.push(up.leanpcs_verifier(raw, TX_MAX_GAS_LIMIT).accepted);
+        }
+        assert!(
+            verdicts.iter().all(|&v| v == verdicts[0]),
+            "the raw layout's four agree: {verdicts:?}"
+        );
+        assert_eq!(a, verdicts[0], "the two layouts agree");
         a
     }
-}
-
-fn up_frame(f: &PcsFrame) -> evm_link::machine::PcsFrame {
-    let mut up = evm_link::machine::PcsFrame::of(f.claims.iter().cloned());
-    up.before = f
-        .before
-        .iter()
-        .map(|b| evm_link::machine::Frame {
-            mode: b.mode,
-            data: b.data.clone(),
-        })
-        .collect();
-    up.mode = f.mode;
-    up.scheme = f.scheme;
-    up
 }
 
 #[test]
 fn accepts_the_proof_and_matches_the_oracle() {
     for (name, f) in fixtures() {
         let runs = Runs::new(&f);
-        let frame = f.frame();
         let adapter = f.adapter();
-        let data = f.calldata(adapter.as_ref());
-        let raw_data = f.calldata(&Raw);
-        assert!(runs.deployed(&data, &frame), "{name}: the contract accepts the proof");
-        let (ok, ours, theirs) = runs.raw(&raw_data, &frame);
-        assert!(ok, "{name}: the raw build and the oracle accept it");
+        assert_eq!(
+            runs.deployed(&f.input(adapter.as_ref())),
+            runs.statement(),
+            "{name}: the contract's statement"
+        );
+        let (out, ours, theirs) = runs.raw(&f.input(&Raw));
+        assert_eq!(
+            out,
+            runs.statement(),
+            "{name}: the raw build and the oracle return the statement"
+        );
         let delta = 100.0 * (ours as f64 - theirs as f64) / theirs as f64;
         println!("{name}: execution: ours (raw) {ours}, leanPCS {theirs}: {delta:+.2}%");
         assert!(delta.abs() <= 15.0, "{name}: within 15%");
@@ -220,12 +232,31 @@ fn accepts_the_proof_and_matches_the_oracle() {
             f.oracle.as_ref().unwrap().execution_gas,
             "{name}: the oracle's gas is the exporter's"
         );
-        let deployed = lpevm_machine::call(runs.config, &runs.deployed, &data, &frame).execution;
-        println!(
-            "{name}: execution: ours ({}) {deployed}: the adapter adds {}",
-            adapter.name(),
-            deployed as i64 - ours as i64
+        // `LEANPCS_VERIFIER` accepts the frame with exactly the gas it needs, not one less.
+        let data = lpevm_gas::frame_data(adapter.as_ref(), &f.proof);
+        let chain = f.chain(runs.config, &runs.deployed);
+        let need = chain.proof_frame_execution(&data).expect("a proof frame");
+        assert!(chain.leanpcs_verifier(&data, need).accepted, "{name}: exactly the gas");
+        assert!(
+            !chain.leanpcs_verifier(&data, need - 1).accepted,
+            "{name}: one gas short"
         );
+        let proof = chain.prove(
+            &[Frame::leanpcs(
+                &f.key(),
+                &lpevm_gas::msg_of(adapter.as_ref(), &f.proof),
+                &f.proof.pcs_statement.0,
+                &f.proof.stream.0,
+                need,
+            )],
+            0,
+        );
+        assert!(
+            proof.failure.is_none(),
+            "{name}: the proof frame holds: {:?}",
+            proof.failure
+        );
+        println!("{name}: limits.execution ({}) {need}", adapter.name());
     }
 }
 
@@ -254,34 +285,39 @@ fn elements_are_read_at_their_width_and_the_stream_is_absorbed() {
 }
 
 #[test]
-fn every_calldata_byte_flipped_is_rejected() {
+fn every_input_byte_flipped_is_rejected() {
     for (name, f) in fixtures() {
         let runs = Runs::new(&f);
-        let frame = f.frame();
         let adapter = f.adapter();
-        let data = f.calldata(adapter.as_ref());
-        let raw_data = f.calldata(&Raw);
-        // Every byte but the frame's index (below), at bits 0 and 7: the adapter's prefix and the stream.
+        let statement = runs.statement();
+        let input = f.input(adapter.as_ref());
+        let raw_input = f.input(&Raw);
+        // Every byte, at bits 0 and 7: the resolved claim and the stream.
         if adapter.name() != "raw" {
-            for at in 0..data.len() - 1 {
+            for at in 0..input.len() {
                 for bit in [0, 7] {
-                    let mut bad = data.clone();
+                    let mut bad = input.clone();
                     bad[at] ^= 1 << bit;
-                    assert!(
-                        !runs.deployed(&bad, &frame),
-                        "{name}: prefix ‖ stream byte {at} bit {bit}"
+                    assert_ne!(
+                        runs.deployed(&bad),
+                        statement,
+                        "{name}: claim ‖ stream byte {at} bit {bit}"
                     );
                 }
             }
         }
-        for at in 0..raw_data.len() - 1 {
+        for at in 0..raw_input.len() {
             for bit in [0, 7] {
-                let mut bad = raw_data.clone();
+                let mut bad = raw_input.clone();
                 bad[at] ^= 1 << bit;
-                assert!(!runs.raw(&bad, &frame).0, "{name}: public ‖ stream byte {at} bit {bit}");
+                assert_ne!(
+                    runs.raw(&bad).0,
+                    statement,
+                    "{name}: claim ‖ stream byte {at} bit {bit}"
+                );
             }
         }
-        println!("{name}: every calldata byte flipped at 2 bits: rejected");
+        println!("{name}: every input byte flipped at 2 bits: rejected");
     }
 }
 
@@ -296,27 +332,32 @@ fn the_binding_is_enforced() {
         }
         checked += 1;
         let runs = Runs::new(&f);
-        let frame = f.frame();
         let (s, r) = (f.proof.statement.unwrap().0, f.proof.root.unwrap().0);
-        let stream = &f.proof.stream.0;
-        let data = |prefix: &[u8]| lpevm_codegen::calldata(prefix, stream, 0);
-        assert!(runs.deployed(&data(&[s, r].concat()), &frame), "{name}");
-        assert!(
-            !runs.deployed(&data(&[r, s].concat()), &frame),
+        let input = |msg: &[u8]| lpevm_codegen::calldata(&f.key(), msg, &f.proof.stream.0);
+        let statement = runs.statement();
+        assert_eq!(runs.deployed(&input(&[s, r].concat())), statement, "{name}");
+        assert_ne!(
+            runs.deployed(&input(&[r, s].concat())),
+            statement,
             "{name}: S and R swapped"
         );
         // The digest without the byte reversal, given as the public input, and a contract that skips the reversal.
         let unflipped = StatementRootBinding { flip: false }.bind(&s, &r);
-        assert!(!runs.raw(&data(&unflipped), &frame).0, "{name}: the unreversed digest");
-        let skip = f.contract(&StatementRootBinding { flip: false }, false).code;
-        assert!(
-            !lpevm_machine::call(runs.config, &skip, &data(&[s, r].concat()), &frame).attests(),
-            "{name}: no reversal"
+        assert_ne!(
+            runs.raw(&input(&unflipped)).0,
+            statement,
+            "{name}: the unreversed digest"
         );
+        let skip = f.contract(&StatementRootBinding { flip: false }, false).code;
+        let ran = f
+            .chain(runs.config, &skip)
+            .execute_pure(f.address(), &input(&[s, r].concat()), TX_MAX_GAS_LIMIT);
+        assert_ne!(ran.output, statement, "{name}: no reversal");
         // The public input itself in place of S ‖ R.
         let p = f.proof.public_input.0;
-        assert!(
-            !runs.deployed(&data(&[p, [0; 32]].concat()), &frame),
+        assert_ne!(
+            runs.deployed(&input(&[p, [0; 32]].concat())),
+            statement,
             "{name}: the public input as S"
         );
     }
@@ -339,90 +380,93 @@ fn the_fixtures_record_the_pinned_rev() {
     }
 }
 
+/// `LEANPCS_VERIFIER` accepts the frame of exactly the proof's statement: not of its claims tampered, reordered, short
+/// of one or with one more, nor a frame whose claim or transcript is not the proof's.
 #[test]
-fn the_frame_is_enforced() {
+fn the_statement_is_enforced() {
     for (name, f) in fixtures() {
         let runs = Runs::new(&f);
-        let claims = claims_of(&f);
-        let data = f.calldata(f.adapter().as_ref());
-        let raw_data = f.calldata(&Raw);
-        let both = |frame: &PcsFrame, d: &[u8], raw: &[u8]| runs.both(frame, d, raw);
+        let adapter = f.adapter();
+        let (msg, raw_msg) = (
+            lpevm_gas::msg_of(adapter.as_ref(), &f.proof),
+            f.proof.public_input.0.to_vec(),
+        );
+        let stream = &f.proof.stream.0;
+        let frames = |statement: &[u8; 40], stream: &[u8]| {
+            (
+                Frame::leanpcs(&f.key(), &msg, statement, stream, 0).data,
+                Frame::leanpcs(&f.key(), &raw_msg, statement, stream, 0).data,
+            )
+        };
+        let of = |claims: &[Vec<u8>]| {
+            let (d, r) = frames(&pcs_statement(claims), stream);
+            runs.verify(&d, &r)
+        };
+        let claims: Vec<Vec<u8>> = f.proof.claims.iter().map(|c| c.0.clone()).collect();
+        assert!(of(&claims), "{name}: the proof's statement");
         let eb = f.program.field.bytes();
-        // Each claim: its value, a coordinate, its out-of-domain answer, its root, its header.
+        // Each claim: its value, a coordinate, its out-of-domain answer, its root's two ends, its header.
         for k in 0..claims.len() {
             let len = claims[k].len();
             for (what, at) in [
                 ("value", len - 1),
-                ("a coordinate", 2 + 32 + eb + 3),
-                ("ood", 2 + 32 + 5),
-                ("root", 2 + 7),
+                ("a coordinate", 2 + 40 + eb + 3),
+                ("ood", 2 + 40 + 5),
+                ("root's first byte", 2),
+                ("root's last byte", 2 + 39),
                 ("n", 1),
                 ("version", 0),
             ] {
                 let mut c = claims.clone();
                 c[k][at] ^= 1;
-                assert!(!both(&PcsFrame::of(c), &data, &raw_data), "{name}: claim {k}'s {what}");
+                assert!(!of(&c), "{name}: claim {k}'s {what}");
             }
         }
         for i in 0..claims.len() {
             for j in i + 1..claims.len() {
                 let mut c = claims.clone();
                 c.swap(i, j);
-                assert!(
-                    !both(&PcsFrame::of(c), &data, &raw_data),
-                    "{name}: payloads {i} and {j} swapped"
-                );
+                assert!(!of(&c), "{name}: claims {i} and {j} swapped");
             }
         }
         for k in 0..claims.len() {
             let mut c = claims.clone();
             c.remove(k);
-            assert!(!both(&PcsFrame::of(c), &data, &raw_data), "{name}: claim {k} missing");
+            assert!(!of(&c), "{name}: claim {k} missing");
         }
         let mut c = claims.clone();
         c.push(claims[0].clone());
-        assert!(
-            both(&PcsFrame::of(c), &data, &raw_data),
-            "{name}: an extra claim appended"
-        );
-        for (mode, scheme) in [(3, 0x12), (1, 0x12), (4, 0x11), (4, 0x00)] {
-            let mut fr = PcsFrame::of(claims.clone());
-            fr.mode = mode;
-            fr.scheme = scheme;
-            assert!(!both(&fr, &data, &raw_data), "{name}: mode {mode} scheme {scheme:#x}");
+        assert!(!of(&c), "{name}: a claim more");
+        // The transcript one byte longer or shorter.
+        let statement = f.proof.pcs_statement.0;
+        let longer = [&stream[..], &[0]].concat();
+        let (d, r) = frames(&statement, &longer);
+        assert!(!runs.verify(&d, &r), "{name}: a transcript one byte longer");
+        let (d, r) = frames(&statement, &stream[..stream.len() - 1]);
+        assert!(!runs.verify(&d, &r), "{name}: a transcript one byte shorter");
+        // The claim: its lengths, a nonzero piop_key, a zero message (the signature hash).
+        let (d, r) = frames(&statement, stream);
+        for (what, at, value) in [("k", 0, 52u8), ("m", 1, 40), ("piop_key", 30, 1)] {
+            let (mut d, mut r) = (d.clone(), r.clone());
+            d[at] = value;
+            r[at] = value;
+            assert!(!runs.verify(&d, &r), "{name}: {what}");
         }
-        // A frame before the PCS frame: index 0 names it (rejected), index 1 the PCS frame (accepted); a mode-1 frame
-        // carrying the right payloads (rejected).
-        let mut fr = PcsFrame::of(claims.clone());
-        fr.before = vec![Frame::new(4, [&[0x13u8][..], &[7u8; 64]].concat())];
-        assert!(!both(&fr, &data, &raw_data), "{name}: index 0 names a non-PCS frame");
-        let moved = |d: &[u8], idx: u8| [&d[..d.len() - 1], &[idx]].concat();
+        let zero = |data: &[u8], m: usize| [&data[..34], &vec![0; m], &data[34 + m..]].concat();
         assert!(
-            both(&fr, &moved(&data, 1), &moved(&raw_data, 1)),
-            "{name}: index 1 names the PCS frame"
+            !runs.verify(&zero(&d, msg.len()), &zero(&r, 32)),
+            "{name}: a zero message"
         );
-        let mut fr = PcsFrame::of(claims.clone());
-        fr.before = vec![Frame::new(1, PcsFrame::of(claims.clone()).data())];
-        assert!(
-            !both(&fr, &data, &raw_data),
-            "{name}: a mode-1 frame with the right payloads"
-        );
-        assert!(
-            !both(&PcsFrame::of(claims.clone()), &moved(&data, 1), &moved(&raw_data, 1)),
-            "{name}: an index past the frames"
-        );
-        // Calldata one byte longer or shorter, and a call with value.
-        let frame = PcsFrame::of(claims.clone());
-        for (d, raw) in [
-            ([&data[..], &[0]].concat(), [&raw_data[..], &[0]].concat()),
-            (data[..data.len() - 1].to_vec(), raw_data[..raw_data.len() - 1].to_vec()),
-        ] {
-            assert!(!both(&frame, &d, &raw), "{name}: calldata of another length");
-        }
+        // An ordinary call with value.
         let mut chain = lpevm_machine::Chain::new(runs.config);
-        chain.install(lpevm_machine::VERIFIER, &runs.deployed);
-        let paid = chain.call_with_value(lpevm_machine::VERIFIER, &data, lpevm_machine::U256::from(1u64), &frame);
-        assert!(!paid.attests(), "{name}: a call with value");
+        chain.install(f.address(), &runs.deployed);
+        let paid = chain.call_with_value(
+            f.address(),
+            &f.input(adapter.as_ref()),
+            lpevm_machine::U256::from(1u64),
+            &[],
+        );
+        assert_eq!(paid.output, None, "{name}: a call with value");
     }
 }
 
@@ -434,12 +478,11 @@ fn parity_with_the_evaluator() {
         let mut program = f.program.clone();
         let mut words: Vec<Word> = Vec::new();
         for c in f.program.claims() {
-            words.push(c.root);
+            words.extend(c.root);
             words.extend(c.elements());
         }
         words.extend(f.program.checks.iter().map(|c| Word::Node(c.node)));
         program.ending = Ending::Return(words);
-        let claims = claims_of(&f);
         let deployed = f.adapter();
         let mut adapters: Vec<&dyn PublicInputAdapter> = vec![&Raw];
         if deployed.name() != "raw" {
@@ -453,19 +496,20 @@ fn parity_with_the_evaluator() {
                 if let Some(at) = tamper {
                     stream[at] ^= 0x41;
                 }
-                let prefix = lpevm_gas::prefix_of(adapter, &f.proof);
-                let data = lpevm_codegen::calldata(&prefix, &stream, 0);
-                let public = adapter.public_input(&prefix);
+                let msg = lpevm_gas::msg_of(adapter, &f.proof);
+                let input = lpevm_codegen::calldata(&f.key(), &msg, &stream);
                 let e = evaluate(
                     &program,
                     &Inputs {
-                        public,
+                        public: adapter.public_input(&msg),
+                        claim: &input[..input.len() - stream.len()],
                         stream: &stream,
-                        frame_words: &frame_words(&f, &claims),
                     },
                 )
                 .unwrap();
-                let out = lpevm_machine::call(Config::default(), &code, &data, &PcsFrame::of(claims.clone()));
+                let out = f
+                    .chain(Config::default(), &code)
+                    .execute_pure(f.address(), &input, TX_MAX_GAS_LIMIT);
                 assert_eq!(
                     out.output.as_deref(),
                     Some(&e.outputs.concat()[..]),
@@ -482,26 +526,22 @@ fn parity_with_the_evaluator() {
 fn field_mul_price_is_configurable() {
     for (name, f) in fixtures() {
         let adapter = f.adapter();
-        let code = f.contract(adapter.as_ref(), false);
-        let data = f.calldata(adapter.as_ref());
+        let code = f.contract(adapter.as_ref(), false).code;
         let at = |price| {
             let c = Config {
                 field_mul_gas: price,
                 ..Config::default()
             };
-            let o = lpevm_machine::call(c, &code.code, &data, &f.frame());
-            assert!(o.attests(), "{name}");
-            o.execution
+            let o = f.run(c, &code, adapter.as_ref());
+            assert!(o.output.is_some(), "{name}");
+            o
         };
         let (ten, hundred) = (at(10), at(100));
-        let executed = lpevm_gas::opcodes::by_opcode(
-            &code.code,
-            &lpevm_machine::call(Config::default(), &code.code, &data, &f.frame()).gas_by_pc,
-        )
-        .into_iter()
-        .find(|o| o.opcode == "FIELD_MUL")
-        .expect("products")
-        .count;
-        assert_eq!(hundred - ten, 90 * executed, "{name}");
+        let executed = lpevm_gas::opcodes::by_opcode(&code, &ten.gas_by_pc)
+            .into_iter()
+            .find(|o| o.opcode == "FIELD_MUL")
+            .expect("products")
+            .count;
+        assert_eq!(hundred.execution - ten.execution, 90 * executed, "{name}");
     }
 }
