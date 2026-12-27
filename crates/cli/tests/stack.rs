@@ -4,9 +4,9 @@
 use lpevm_codegen::{Options, PublicInputAdapter, Raw, compile};
 use lpevm_field::FieldId;
 use lpevm_ir::eval::{Inputs, evaluate};
-use lpevm_ir::hex::{B32, Bytes};
+use lpevm_ir::hex::{B32, B40, Bytes};
 use lpevm_ir::{Check, CheckKind, Ending, Node, Program, Transcript, Word};
-use lpevm_machine::{Config, PcsFrame};
+use lpevm_machine::Config;
 
 /// `acc_i = acc_{i-1} + (in0 + c_i)(in1 + c_i)`, each product also returned (so shared); checks `acc != 0`.
 fn chain(len: u32) -> Program {
@@ -32,10 +32,9 @@ fn chain(len: u32) -> Program {
         field: FieldId::Gf2_192,
         transcript: Transcript {
             name: Bytes(vec![]),
-            iv: B32([0; 32]),
+            iv: B40([0; 40]),
         },
         stream_len: 48,
-        frame_reads: vec![],
         node_phase: vec![0; n],
         phases: vec!["chain".into()],
         nodes,
@@ -52,15 +51,17 @@ fn chain(len: u32) -> Program {
 #[test]
 fn long_accumulation_fits_the_stack() {
     let stream: Vec<u8> = (0..48u8).map(|b| b.wrapping_mul(37).wrapping_add(11)).collect();
-    let prefix = [5u8; 32];
+    let msg = [5u8; 32];
+    let key = lpevm_codegen::key_of(&[0x11; 20]);
+    let input = lpevm_codegen::calldata(&key, &msg, &stream);
     for len in [100, 2000] {
         let program = chain(len);
         let e = evaluate(
             &program,
             &Inputs {
-                public: Raw.public_input(&prefix),
+                public: Raw.public_input(&msg),
+                claim: &input[..66],
                 stream: &stream,
-                frame_words: &[],
             },
         )
         .expect("the inputs fit");
@@ -73,12 +74,7 @@ fn long_accumulation_fits_the_stack() {
             },
         )
         .code;
-        let out = lpevm_machine::call(
-            Config::default(),
-            &code,
-            &lpevm_codegen::calldata(&prefix, &stream, 0),
-            &PcsFrame::default(),
-        );
+        let out = lpevm_machine::call_pure(Config::default(), &code, &input);
         assert_eq!(
             out.output.as_deref(),
             Some(&e.outputs.concat()[..]),

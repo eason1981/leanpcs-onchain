@@ -9,7 +9,8 @@ use lpevm_codegen::{Contract, Options, PublicInputAdapter, Raw, StatementRootBin
 use lpevm_gas::{OracleGas, Report, Thresholds};
 use lpevm_ir::Program;
 use lpevm_ir::format::{self, InstanceParams, Oracle, ProofFixture};
-use lpevm_machine::{Config, PcsFrame};
+use lpevm_ir::hash::{H40_BYTES, claim_hash, pcs_statement};
+use lpevm_machine::{Address, Chain, Config, Outcome, TX_MAX_GAS_LIMIT, Verification};
 
 /// A fixture directory, read and cross-checked: every file is of the same program.
 pub struct Fixture {
@@ -58,17 +59,37 @@ impl Fixture {
                 instance.public_input
             )
         })?;
-        if proof.frame.len() != instance.declared_claims {
+        let (given, encoded) = (program.given(), program.claims().len());
+        if proof.claims.len() != instance.statement_claims || proof.claims.len() != given + encoded {
             return Err(format!(
-                "proof.json's frame has {} claims, instance.json declares {}",
-                proof.frame.len(),
-                instance.declared_claims
+                "proof.json has {} claims; instance.json's statement has {}, the program's {given} + {encoded}",
+                proof.claims.len(),
+                instance.statement_claims
             ));
+        }
+        if let Some(k) = (proof.claims.iter()).position(|c| lpevm_ir::claim::decode(program.field, &c.0).is_none()) {
+            return Err(format!("proof.json's claim {k} is not a well-formed claim"));
+        }
+        if pcs_statement(&proof.claims.iter().map(|c| &c.0).collect::<Vec<_>>()) != proof.pcs_statement.0 {
+            return Err("proof.json's statement is not its claims'".into());
+        }
+        let stream = &proof.stream.0;
+        if stream.len() < H40_BYTES * given
+            || (0..given).any(|k| stream[H40_BYTES * k..H40_BYTES * (k + 1)] != claim_hash(&proof.claims[k].0))
+        {
+            return Err("proof.json's stream does not start with its given claims' hashes".into());
+        }
+        let key = &proof.key.0;
+        if key.len() != lpevm_codegen::KEY_BYTES
+            || key[lpevm_codegen::PIOP_BYTES..].iter().any(|&b| b != 0)
+            || key.iter().all(|&b| b == 0)
+        {
+            return Err("proof.json's key is not a PIOP contract's address and 12 zero bytes".into());
         }
         if adapter.prefix_len() == 64 && (proof.statement.is_none() || proof.root.is_none()) {
             return Err("proof.json lacks S or R, which the adapter takes".into());
         }
-        if adapter.public_input(&lpevm_gas::prefix_of(adapter.as_ref(), &proof)) != proof.public_input.0 {
+        if adapter.public_input(&lpevm_gas::msg_of(adapter.as_ref(), &proof)) != proof.public_input.0 {
             return Err("proof.json's public input is not the adapter's".into());
         }
         Ok(Self {
@@ -84,14 +105,23 @@ impl Fixture {
         adapter(&self.instance.public_input).expect("a known adapter")
     }
 
-    /// The proof's frame of PCS claims.
-    pub fn frame(&self) -> PcsFrame {
-        PcsFrame::of(self.proof.frame.iter().map(|c| c.0.clone()))
+    /// The proof frame's key.
+    pub fn key(&self) -> [u8; 32] {
+        self.proof.key.0.as_slice().try_into().expect("a checked key")
     }
 
-    /// The calldata of the proof for `adapter`.
-    pub fn calldata(&self, adapter: &dyn PublicInputAdapter) -> Vec<u8> {
-        lpevm_codegen::calldata(&lpevm_gas::prefix_of(adapter, &self.proof), &self.proof.stream.0, 0)
+    /// Where the key installs the PIOP contract.
+    pub fn address(&self) -> Address {
+        Address::from_slice(&self.proof.key.0[..lpevm_codegen::PIOP_BYTES])
+    }
+
+    /// The PIOP contract's input for `adapter`: the resolved claim, then the stream.
+    pub fn input(&self, adapter: &dyn PublicInputAdapter) -> Vec<u8> {
+        lpevm_codegen::calldata(
+            &self.key(),
+            &lpevm_gas::msg_of(adapter, &self.proof),
+            &self.proof.stream.0,
+        )
     }
 
     /// The program's contract with `adapter`.
@@ -99,8 +129,28 @@ impl Fixture {
         compile(&self.program, &Options { adapter, measure })
     }
 
-    /// The gas report of the instance's contract, with the oracle's execution (on the `raw` layout) if there is one.
-    /// Fails when the contract or the oracle does not accept the proof.
+    /// A chain with `code` where the key names.
+    pub fn chain(&self, config: Config, code: &[u8]) -> Chain {
+        let mut chain = Chain::new(config);
+        chain.install(self.address(), code);
+        chain
+    }
+
+    /// `code` run in the pure context on the input for `adapter`, with ample gas.
+    pub fn run(&self, config: Config, code: &[u8], adapter: &dyn PublicInputAdapter) -> Outcome {
+        self.chain(config, code)
+            .execute_pure(self.address(), &self.input(adapter), TX_MAX_GAS_LIMIT)
+    }
+
+    /// `LEANPCS_VERIFIER` on the proof's leanPCS proof frame, `code` its PIOP contract, with ample gas.
+    pub fn verify(&self, config: Config, code: &[u8]) -> Verification {
+        let adapter = self.adapter();
+        let data = lpevm_gas::frame_data(adapter.as_ref(), &self.proof);
+        self.chain(config, code).leanpcs_verifier(&data, TX_MAX_GAS_LIMIT)
+    }
+
+    /// The gas report of the instance's contract, with the oracle's execution (on the `raw` layout, in the pure
+    /// context) if there is one. Fails when the contract or the oracle does not return the proof's statement.
     pub fn report(&self, name: &str, config: Config) -> Result<Report, String> {
         assert_eq!(
             config.field, self.program.field,
@@ -108,21 +158,24 @@ impl Fixture {
         );
         let adapter = self.adapter();
         let contract = self.contract(adapter.as_ref(), false);
-        let ran = lpevm_machine::call(config, &contract.code, &self.calldata(adapter.as_ref()), &self.frame());
-        if !ran.attests() {
-            return Err(format!("the contract does not accept the proof: {:?}", ran.failure));
+        let v = self.verify(config, &contract.code);
+        if !v.accepted {
+            return Err(format!(
+                "LEANPCS_VERIFIER does not accept the proof frame: {:?}",
+                v.outcome.and_then(|o| o.failure)
+            ));
         }
         let mut report = lpevm_gas::report(name, &self.program, &contract, adapter.as_ref(), &self.proof, config);
         if let Some(o) = &self.oracle {
             let raw = self.contract(&Raw, false);
-            let data = self.calldata(&Raw);
-            let ours = lpevm_machine::call(config, &raw.code, &data, &self.frame());
-            let theirs = lpevm_machine::call(config, &o.code.0, &data, &self.frame());
-            if !ours.attests() || !theirs.attests() {
+            let statement = Some(self.proof.pcs_statement.0.to_vec());
+            let ours = self.run(config, &raw.code, &Raw);
+            let theirs = self.run(config, &o.code.0, &Raw);
+            if ours.output != statement || theirs.output != statement {
                 return Err(format!(
-                    "on the raw layout, ours accepts: {}, the oracle accepts: {}",
-                    ours.attests(),
-                    theirs.attests()
+                    "on the raw layout, ours returns the statement: {}, the oracle: {}",
+                    ours.output == statement,
+                    theirs.output == statement
                 ));
             }
             report.oracle = Some(OracleGas {
