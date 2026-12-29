@@ -2,7 +2,7 @@ leanpcs-onchain is licensed under the MIT license (LICENSE-MIT) or the Apache Li
 option. It is not affiliated with, or endorsed by, leanEthereum or the leanPCS project.
 
 Parts of it are adapted from leanPCS (https://github.com/leanEthereum/leanPCS, commits
-38432076ad4b8154f427f4e0eb851e8f799d8dc3 and 78afe6408383550547aee57392aa265bd4aabab7), MIT OR Apache-2.0. Each
+38432076ad4b8154f427f4e0eb851e8f799d8dc3 and e131450988f1316953ba8cbaac65634039145252), MIT OR Apache-2.0. Each
 adapted file names its source in its first lines. leanPCS's licences name its copyright holders as follows, and those
 notices apply to the adapted parts:
 
@@ -11,6 +11,6 @@ notices apply to the adapted parts:
   in LICENSE-APACHE).
 
 The reference instance, fixtures/pi2-reference, is derived from leanPCS's data at the pinned commit,
-78afe6408383550547aee57392aa265bd4aabab7: π1's proof and PCS claims from its test vector
+e131450988f1316953ba8cbaac65634039145252: π1's proof and PCS claims from its test vector
 crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt, and, in oracle.json, the bytecode of leanPCS's own π2
 contract. contracts/ and gas/ are generated from it by this toolbox.

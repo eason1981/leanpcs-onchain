@@ -27,7 +27,7 @@ pub const WIDE_MAX: usize = 5;
 pub const H40_BYTES: usize = 40;
 
 /// The leanPCS EIP draft's `MAX_PCS_CLAIMS_PER_STATEMENT`.
-pub const MAX_PCS_CLAIMS_PER_STATEMENT: usize = 16;
+pub const MAX_PCS_CLAIMS_PER_STATEMENT: usize = 64;
 
 /// The tag of a claim's hash.
 pub const CLAIM_TAG: &[u8] = b"leanPCS-claim";

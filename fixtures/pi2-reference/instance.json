@@ -1,21 +1,21 @@
 {
   "format": "leanpcs-onchain/instance",
-  "version": 2,
-  "sha256": "8f0ea0bf6f698f94d46b303dc8e2b5784cd75138c8461b53c061908bdab79902",
+  "version": 3,
+  "sha256": "ca1b9bd88bd9abff8a885380e4fef293fcd65cd976b22bf6132b6a1f23523c4e",
   "body": {
     "description": "leanPCS's pi2 in D8t's rows over its reference pi1-rec4 proof (vector keccak128_rec4: the Keccak VM, 128 signatures)",
     "field": "gf2_192",
-    "program_sha256": "4670ccc0988af0c08373f4aa4f8f473c565cbf343263b3c7f543cb0ee1b55944",
+    "program_sha256": "4d05b0f1481fd484099dd8d3d94ee0b1e902cbf8b43e0475bae037ce4cd2a6cb",
     "public_input": "raw",
     "statement_claims": 6,
     "params": {
-      "leanpcs_rev": "78afe6408383550547aee57392aa265bd4aabab7",
+      "leanpcs_rev": "e131450988f1316953ba8cbaac65634039145252",
       "pi2_log_n": "24",
       "pi2_rows": "D8t (2^3 positions a row)",
-      "stream_bytes": "464",
+      "stream_bytes": "416",
       "transcript_name": "leanvm-rec-pi2v12",
       "vector": "keccak128_rec4",
-      "vector_sha256": "3a058b71cec86d8db3f18ee2ae1fde4711fe6c1e53c28c99cc947da2710de9cd"
+      "vector_sha256": "65f4617fbea1418be7d8036e1d6051ed43214b95560cc8e3faac11838ae2cf55"
     }
   }
 }

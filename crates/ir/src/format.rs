@@ -1,7 +1,7 @@
 //! The files a prover writes and the toolbox reads. Each is a JSON envelope:
 //!
 //! ```json
-//! { "format": "leanpcs-onchain/ir", "version": 2, "sha256": "…", "body": { … } }
+//! { "format": "leanpcs-onchain/ir", "version": 3, "sha256": "…", "body": { … } }
 //! ```
 //!
 //! `sha256` is the SHA-256 of the body's canonical encoding (compact JSON, fields in declaration order); a reader
@@ -16,8 +16,7 @@
 //!   PCS claims and the statement it returns;
 //! - [`ORACLE`]: [`Oracle`], another compiler's contract for the same instance, for differential tests.
 //!
-//! Version 2 is the proof-frame design (a SHAKE256 chain, 40-byte roots, a returned statement); version 1 files (a
-//! Keccak-256 chain, a frame of claims) are refused.
+//! Version 3 claims have no out-of-domain answer; files of an earlier version are refused.
 
 use std::collections::BTreeMap;
 
@@ -35,7 +34,7 @@ pub const PROOF: &str = "leanpcs-onchain/proof";
 pub const ORACLE: &str = "leanpcs-onchain/oracle";
 
 /// The version every format is at.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -175,12 +174,14 @@ mod tests {
         let changed = text.replace("\"execution_gas\": 7", "\"execution_gas\": 8");
         assert_ne!(changed, text);
         assert!(read::<Oracle>(ORACLE, &changed).is_err(), "a changed body");
-        let earlier = text.replace("\"version\": 2", "\"version\": 1");
+        let version = format!("\"version\": {VERSION}");
+        let earlier = text.replace(&version, &format!("\"version\": {}", VERSION - 1));
         assert_ne!(earlier, text);
         assert!(read::<Oracle>(ORACLE, &earlier).is_err(), "another version");
         let extra = text.replace("\"execution_gas\": 7", "\"execution_gas\": 7, \"junk\": 1");
         assert!(read::<Oracle>(ORACLE, &extra).is_err(), "an unknown body field");
-        let extra = text.replace("\"version\": 2", "\"version\": 2, \"junk\": 1");
+        let extra = text.replace(&version, &format!("{version}, \"junk\": 1"));
+        assert_ne!(extra, text);
         assert!(read::<Oracle>(ORACLE, &extra).is_err(), "an unknown envelope field");
     }
 

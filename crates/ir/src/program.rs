@@ -82,24 +82,19 @@ pub enum Word {
 }
 
 /// A PCS claim whose hash the program's statement includes ([`crate::claim`]): its commitment's root (40 bytes: the
-/// first word's 32, then the second word's top 8, its other bytes ignored) and out-of-domain answer, its point's
-/// coordinates, its value.
+/// first word's 32, then the second word's top 8, its other bytes ignored), its point's coordinates, its value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Claim {
     pub root: [Word; 2],
-    pub ood: Word,
     pub point: Vec<Word>,
     pub value: Word,
 }
 
 impl Claim {
-    /// The element words: the out-of-domain answer, the point, the value.
+    /// The element words: the point, the value.
     pub fn elements(&self) -> Vec<Word> {
-        std::iter::once(self.ood)
-            .chain(self.point.iter().copied())
-            .chain([self.value])
-            .collect()
+        self.point.iter().copied().chain([self.value]).collect()
     }
 }
 

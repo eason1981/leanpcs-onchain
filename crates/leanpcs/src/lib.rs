@@ -106,7 +106,6 @@ pub fn from_graph_mapped(graph: &Graph, entry: &Entry, ending: UpEnding) -> Resu
                 .iter()
                 .map(|c| Claim {
                     root: [word(&map, &c.root[0]), word(&map, &c.root[1])],
-                    ood: word(&map, &c.ood),
                     point: c.point.iter().map(|w| word(&map, w)).collect(),
                     value: word(&map, &c.value),
                 })

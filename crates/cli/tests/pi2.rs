@@ -405,13 +405,13 @@ fn the_statement_is_enforced() {
         let claims: Vec<Vec<u8>> = f.proof.claims.iter().map(|c| c.0.clone()).collect();
         assert!(of(&claims), "{name}: the proof's statement");
         let eb = f.program.field.bytes();
-        // Each claim: its value, a coordinate, its out-of-domain answer, its root's two ends, its header.
+        // Each claim: its value, its first coordinate and another, its root's two ends, its header.
         for k in 0..claims.len() {
             let len = claims[k].len();
             for (what, at) in [
                 ("value", len - 1),
-                ("a coordinate", 2 + 40 + eb + 3),
-                ("ood", 2 + 40 + 5),
+                ("first coordinate", 2 + 40 + 5),
+                ("second coordinate", 2 + 40 + eb + 3),
                 ("root's first byte", 2),
                 ("root's last byte", 2 + 39),
                 ("n", 1),

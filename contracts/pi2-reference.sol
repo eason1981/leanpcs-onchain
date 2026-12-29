@@ -4,7 +4,7 @@ pragma solidity ^0.8.0;
 
 /// @title IVerifierPi2: a recorded verifier compiled to straight-line EVM code, a leanPCS proof frame's PIOP contract
 /// @notice Returns the 40-byte statement of 6 PCS claims if the proof verifies; reverts otherwise.
-/// @dev Calldata, no selector: the proof frame's resolved claim `k || m || key || msg` (`k` = 32, the key this contract's address then 12 zero bytes; `m` = 32; `msg` the public input (32 bytes)), then the stream (464 bytes). Calldata of another length, other lengths, a nonzero piop_key, or value, reverts.
+/// @dev Calldata, no selector: the proof frame's resolved claim `k || m || key || msg` (`k` = 32, the key this contract's address then 12 zero bytes; `m` = 32; `msg` the public input (32 bytes)), then the stream (416 bytes). Calldata of another length, other lengths, a nonzero piop_key, or value, reverts.
 ///
 ///  Field: GF(2^192) = GF(2^64)[y]/(y^3+y+1), GF(2^64) = GF(2)[x]/(x^64+x^4+x^3+x+1). The statement hashes the stream's first 3 claim hashes, then the 3 claims the contract encodes.
 /// @custom:limitation - Runs only where `FIELD_MUL` (0x1f), EIP-8563's `KECCAKF1600` (0x21) and EIP-8141's pure context exist: today, the test machine.

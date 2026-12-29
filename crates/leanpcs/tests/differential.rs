@@ -78,19 +78,17 @@ fn recorded() -> Recorded {
 /// The claims the contract encodes: one with the stream's root, one with constants.
 fn claims(r: &Recorded) -> Vec<LeanClaim<UpWord>> {
     let n = |s: UpSym| UpWord::Node(s.0);
-    let mut setup_ood = [0u8; 32];
-    setup_ood[31] = 9;
+    let mut coordinate = [0u8; 32];
+    coordinate[31] = 9;
     vec![
         LeanClaim {
             root: [UpWord::Stream(r.root_at), UpWord::Stream(r.root_at + 32)],
-            ood: n(r.outs[1]),
             point: vec![n(r.outs[0]), n(r.outs[1]), n(r.outs[3])],
             value: n(r.outs[2]),
         },
         LeanClaim {
             root: [UpWord::Const([0x44; 32]), UpWord::Const([0x45; 32])],
-            ood: UpWord::Const(setup_ood),
-            point: vec![n(r.outs[2]), n(r.outs[4])],
+            point: vec![UpWord::Const(coordinate), n(r.outs[2]), n(r.outs[4])],
             value: n(r.outs[5]),
         },
     ]
@@ -170,7 +168,6 @@ fn rust_statement(r: &Recorded, fields: &[E], stream: &[u8]) -> [u8; 40] {
     for c in claims(r) {
         let words = LeanClaim {
             root: [value(&c.root[0]), value(&c.root[1])],
-            ood: value(&c.ood),
             point: c.point.iter().map(value).collect(),
             value: value(&c.value),
         };
@@ -443,6 +440,21 @@ fn statement_root_adapter() {
         !returns(&build(&StatementRootBinding { flip: false }), &msg),
         "no byte reversal"
     );
+}
+
+/// The IR's limits and claim length are leanPCS's.
+#[test]
+fn the_drafts_constants_are_leanpcs() {
+    use evm_link::wire;
+    assert_eq!(
+        lpevm_ir::hash::MAX_PCS_CLAIMS_PER_STATEMENT,
+        wire::MAX_PCS_CLAIMS_PER_STATEMENT
+    );
+    assert_eq!(lpevm_ir::claim::MAX_PCS_VARIABLES, wire::MAX_PCS_VARIABLES);
+    for n in 1..=wire::MAX_PCS_VARIABLES {
+        let ours = lpevm_ir::claim::claim_len(lpevm_field::FieldId::Gf2_192, n);
+        assert_eq!(ours, wire::lean_claim_len(n), "{n} variables");
+    }
 }
 
 /// `LEANPCS_REV`, which the exports record, is the rev the workspace locks.
