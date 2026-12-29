@@ -43,19 +43,19 @@ struct Vector {
 }
 
 /// The SHA-256 of `keccak128_rec4.txt` at the pinned commit: the export is of that vector alone.
-const VECTOR_SHA256: &str = "3a058b71cec86d8db3f18ee2ae1fde4711fe6c1e53c28c99cc947da2710de9cd";
+const VECTOR_SHA256: &str = "65f4617fbea1418be7d8036e1d6051ed43214b95560cc8e3faac11838ae2cf55";
 
 /// leanPCS's pins of π2 over this vector in D8t's rows (`crates/leanvm/rec/tests/pi2_real.rs`, `PINS`): the
 /// Keccak-256 of the stream, the two roots, the Keccak-256 of the openings and of the contract's bytecode; the proof
 /// frame's `limits.execution`, standard and paid gas.
 const PINS: [&str; 5] = [
-    "f2a6c49755a4183d09f50450290271a76c27281a22664be805855e42447b4f56",
-    "fd526a0c80b40453e9185f74ddfbfec6f32bfb9ef594858ccb89aa6e1fb8f6e2910b7b6be3690934",
-    "4dc0ebe334df098aa7e65f22b427aef48a77399c38e29e026570bac5efe83a29710d1f46f29c477e",
-    "03cc85254b9ba7e96d23cf65c8966389c7991d1bc59228a42d09a9c72b2ab185",
-    "a31a475070ecbd5fe0198d24782924aab651a7a283be6c82b2332e378a9c34f3",
+    "3fc9270e5e31bf4f2de77e39e4a9de1401e8aab66b1da0ef0757193e66855c23",
+    "3556ae9cf467cf3b5ac47c4f1459a24b8b4acbeca92c85ec7a642c5086043db87c5892e71d523665",
+    "bff428e133f854225b01c157da7673b64c4ea4fec7162802db0839b75c74058f4e94ee1819cf5d7b",
+    "89d5b4dc4d5ff2096311e4633cdab1c3f8b2c57e22b8ff8538a0c0ae2eaaaae5",
+    "21fa33fa82524fc5cb8c18bb7b02b9f1b9093c73aa17a9d5c9bfb5eb8a291cab",
 ];
-const PINNED_GAS: (u64, u64, u64) = (24_626, 38_602, 41_480);
+const PINNED_GAS: (u64, u64, u64) = (24_295, 37_503, 38_408);
 
 /// Where π1's stream starts in the vector's calldata: after the selector and the public input.
 const PI1_STREAM_AT: usize = 4 + 32;
@@ -129,10 +129,7 @@ fn run(vector: &Path, out: &Path) {
 
     // π2's circuit, in D8t's rows, over π1's recorded verifier, on π1's proof.
     let setup_claim = PcsClaim::decode(&v.claims[2]).expect("a well-formed setup claim");
-    let roots = SetupRoots {
-        f: setup_claim.root,
-        f_ood: setup_claim.ood.into(),
-    };
+    let roots = SetupRoots { f: setup_claim.root };
     let recorded1 = record_verifier_with(&v.shape, leanvm_rec::PI1, &roots);
     let c = pi2(
         &recorded1,
@@ -163,10 +160,10 @@ fn run(vector: &Path, out: &Path) {
         .expect("the adapted circuit holds");
     let spec = Spec::of(&circuit);
     let setup = Setup::new(&circuit);
-    let inst = Instance::new(&circuit, &spec, setup.root(), setup.ood(), &pi1_iv, &pi1_calls);
+    let inst = Instance::new(&circuit, &spec, setup.root(), &pi1_iv, &pi1_calls);
     assert_eq!(
         inst.iv,
-        prover::iv(&pi1_iv, &circuit.digest(), &setup.root(), setup.ood(), circuit.log_n),
+        prover::iv(&pi1_iv, &circuit.digest(), &setup.root(), circuit.log_n),
         "the instance's IV"
     );
 
@@ -182,7 +179,7 @@ fn run(vector: &Path, out: &Path) {
     let stream = proved.stream.clone();
     let (reduced, roots, openings) = open(proved, &setup);
     assert_eq!(
-        verify_openings(circuit.log_n, &reduced, &roots, &setup.root(), setup.ood(), &openings),
+        verify_openings(circuit.log_n, &reduced, &roots, &setup.root(), &openings),
         Ok(())
     );
     println!(
@@ -199,7 +196,7 @@ fn run(vector: &Path, out: &Path) {
         .iter()
         .map(|c| PcsClaim::decode(c).expect("a well-formed claim"))
         .collect();
-    let pi2_claims = prover::claims(circuit.log_n, &reduced, &roots, &setup.root(), setup.ood());
+    let pi2_claims = prover::claims(circuit.log_n, &reduced, &roots, &setup.root());
     let block: Vec<PcsClaim> = pi1.iter().chain(pi2_claims.iter()).cloned().collect();
     let claims: Vec<Vec<u8>> = block.iter().map(PcsClaim::encode).collect();
     assert_eq!(claims[..3], v.claims[..], "π1's claims round-trip");

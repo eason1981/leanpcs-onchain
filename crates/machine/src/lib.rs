@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// Adapted from leanPCS (https://github.com/leanEthereum/leanPCS, commits 38432076 and 78afe640,
+// Adapted from leanPCS (https://github.com/leanEthereum/leanPCS, commits 38432076 and e1314509,
 // crates/evm_link/src/machine.rs; Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0): revm with `FIELD_MUL`,
 // `KECCAKF1600`, EIP-8141's proof frames and pure context, the leanPCS EIP draft's `LEANPCS_VERIFIER`, and each
 // instruction's gas. Here the field and `FIELD_MUL`'s gas are parameters, and the gas is attributed by
@@ -108,7 +108,7 @@ pub struct Config {
     /// `FIELD_MUL`'s gas: the leanPCS EIP draft's provisional 10 by default.
     pub field_mul_gas: u64,
     /// Whether `FIELD_MUL` runs in EIP-8141's pure context: on by default, as the `MULFIELD` draft permits it there
-    /// (leanPCS commit 78afe640); off, it halts there.
+    /// (leanPCS commit e1314509); off, it halts there.
     pub field_mul_in_pure_context: bool,
 }
 

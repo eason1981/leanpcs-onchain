@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // The scheduling and the claim packing follow leanPCS (https://github.com/leanEthereum/leanPCS, commits 38432076 and
-// 78afe640, crates/evm_link/src/{front,assemble}.rs; Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0); the code is this
+// e1314509, crates/evm_link/src/{front,assemble}.rs; Copyright (c) 2026 leanEthereum, MIT OR Apache-2.0); the code is this
 // toolbox's own, over its own IR.
 //! A recorded verifier ([`lpevm_ir::Program`]) compiled to one straight-line EVM contract: the `FIELD_MUL` backend.
 //!
@@ -347,6 +347,11 @@ fn claim_outputs(program: &Program) -> (Vec<Word>, Vec<Vec<usize>>) {
     (words, fields)
 }
 
+/// How many coordinates the claim of `fields` ([`claim_outputs`]) has: all its words but the root's two and the value.
+fn coordinates(fields: &[usize]) -> usize {
+    fields.len() - 3
+}
+
 /// Compile `program`. Panics on a program that does not validate.
 pub fn compile(program: &Program, options: &Options) -> Contract {
     program.validate().expect("a valid program");
@@ -429,7 +434,7 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
         .chain(
             claim_fields
                 .iter()
-                .map(|f| 32 + lpevm_ir::claim::claim_len(field, f.len() - 4)),
+                .map(|f| 32 + lpevm_ir::claim::claim_len(field, coordinates(f))),
         )
         .chain([32 + H40_BYTES * (given + claim_fields.len()) + 1]);
     let staged = messages.max().is_some_and(sponge::needs_stage);
@@ -576,7 +581,7 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
     let pack = out_at + 32 * outputs.len() + 32;
     let eb = field.bytes();
     let longest = (claim_fields.iter())
-        .map(|f| lpevm_ir::claim::claim_len(field, f.len() - 4))
+        .map(|f| lpevm_ir::claim::claim_len(field, coordinates(f)))
         .max()
         .unwrap_or(0);
     let hashes = (pack + 32 + longest).next_multiple_of(32);
@@ -652,7 +657,7 @@ fn compile_on(program: &Program, options: &Options) -> Contract {
                     // then the root's first word, the tag's last 30 bytes with the header, and the tag's first 2 in
                     // the low bytes of the word before `pack`. Then its hash `h40("leanPCS-claim", claim)`.
                     let f = &claim_fields[*k];
-                    let n = f.len() - 4;
+                    let n = coordinates(f);
                     let len = lpevm_ir::claim::claim_len(field, n);
                     let elements_at = pack + 32 + 2 + lpevm_ir::claim::ROOT_BYTES;
                     let mut bytes = Vec::new();

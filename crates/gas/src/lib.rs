@@ -1,6 +1,6 @@
 //! What a leanPCS proof frame costs, as a report (JSON and markdown) and a threshold check.
 //!
-//! **Pricing** (the leanPCS EIP draft at leanPCS commit 78afe640, "Gas"): the contract is the PIOP contract of a
+//! **Pricing** (the leanPCS EIP draft at leanPCS commit e1314509, "Gas"): the contract is the PIOP contract of a
 //! leanPCS proof frame, `data = claim ‖ statement ‖ transcript` with `claim = k ‖ m ‖ key ‖ msg`. The frame is charged
 //! its whole `limits.execution`: `COLD_ACCOUNT_ACCESS` (2,600), which `LEANPCS_VERIFIER` charges for the PIOP
 //! contract, and the PIOP contract's gas in the pure context. Its gas is the larger of the standard `4 · tokens +
@@ -258,11 +258,14 @@ impl Report {
         line(format!(
             "Field {}; `FIELD_MUL` {} gas (provisional). Public input: `{}`. The contract is a leanPCS proof frame's \
              PIOP contract, measured on the test machine (revm 27.1.0, Cancun rules, EIP-8141's pure context and \
-             EIP-8563's `KECCAKF1600` emulated). The frame's gas is the leanPCS EIP draft's (leanPCS 78afe640): a flat \
-             `PCS_GAS` of 5000 per proof frame and at most 16 claims a statement (the draft before had \
-             `PCS_STATEMENT_GAS` 60000 and up to 256 claims), without `FRAME_TX_INTRINSIC_COST` and the per-frame \
-             costs, as leanPCS's reports do.",
-            self.field, self.field_mul_gas, self.public_input
+             EIP-8563's `KECCAKF1600` emulated). The frame's gas is the leanPCS EIP draft's (leanPCS e1314509): a flat \
+             `PCS_GAS` of {} per proof frame and at most {} claims a statement, without \
+             `FRAME_TX_INTRINSIC_COST` and the per-frame costs, as leanPCS's reports do.",
+            self.field,
+            self.field_mul_gas,
+            self.public_input,
+            PCS_GAS,
+            lpevm_ir::hash::MAX_PCS_CLAIMS_PER_STATEMENT
         ));
         line(String::new());
         line("| | |".into());

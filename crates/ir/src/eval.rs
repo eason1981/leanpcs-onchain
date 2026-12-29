@@ -173,7 +173,7 @@ pub fn evaluate(program: &Program, inputs: &Inputs) -> Result<Evaluation, Mismat
                 .map(|c| {
                     let point: Vec<[u8; 32]> = c.point.iter().map(word).collect();
                     let root = claim::root_bytes(&[word(&c.root[0]), word(&c.root[1])]);
-                    claim::encode(field, &root, &word(&c.ood), &point, &word(&c.value))
+                    claim::encode(field, &root, &point, &word(&c.value))
                 })
                 .collect();
             let mut hashes: Vec<[u8; H40_BYTES]> = inputs.stream[..H40_BYTES * *given as usize]
