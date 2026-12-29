@@ -44,13 +44,13 @@ proved at the pinned commit by `crates/leanpcs/examples/export_reference_pi2.rs`
   of the proof frame's bytes, lengths, key, message, statement and gas) finds `LEANPCS_VERIFIER` accepting and
   rejecting alike with ours and with leanPCS's contract, on both test machines;
 - leanPCS's own contract for the same instance (its `evm_link`, the differential oracle) returns the same on the same
-  input, on both test machines; its execution is 22,026 gas, ours 22,792 (+3.48%; CI's bound is 15%).
-  The proof frame is 570 bytes; with ours as its PIOP contract its `limits.execution` is 25,392, its
-  standard gas 39,368 and its floor 41,480, so it pays **41,480 (the floor)** (leanPCS's pinned figures for its own
-  contract: 24,626, 38,602 and 41,480). The frame is priced by the leanPCS EIP draft at the pin: a flat `PCS_GAS` of
-  5,000 per proof frame and at most 16 claims a statement (the draft before had `PCS_STATEMENT_GAS` 60,000 and up to
-  256 claims). For π2 the oracle is the bytecode the export wrote into `oracle.json` (CI does
-  not re-prove π2; the toy differential test in `crates/leanpcs` does compile with leanPCS on every run);
+  input, on both test machines; its execution is 21,695 gas, ours 22,466 (+3.55%; CI's bound is 15%).
+  The proof frame is 522 bytes; with ours as its PIOP contract its `limits.execution` is 25,066, its
+  standard gas 38,274 and its floor 38,408, so it pays **38,408 (the floor)** (leanPCS's pinned figures for its own
+  contract: 24,295, 37,503 and 38,408). The frame is priced by the leanPCS EIP draft at the pin: a flat `PCS_GAS` of
+  5,000 per proof frame and at most 64 claims a statement. For π2 the oracle is the bytecode the export wrote into
+  `oracle.json` (CI does not re-prove π2; the toy differential test in `crates/leanpcs` does compile with leanPCS on
+  every run);
 - the gas report is in [`gas/pi2-reference.md`](gas/pi2-reference.md).
 
 The numbers are the contract's shape, not a final cost: `FIELD_MUL` is priced at the drafts' provisional 10 gas and
@@ -90,7 +90,7 @@ The numbers are the contract's shape, not a final cost: `FIELD_MUL` is priced at
 | `crates/cli` | `lpevm`: `compile`, `interface`, `adapter`, `verify`, `report`, `check-gas`; the end-to-end tests |
 | `crates/leanpcs` | the adapter: leanPCS's recorded graphs (π2 among them) translated into the IR; leanPCS's own contract as the oracle |
 
-leanPCS is pinned once, in the workspace's `Cargo.toml`, at `78afe6408383550547aee57392aa265bd4aabab7`. Only the adapter
+leanPCS is pinned once, in the workspace's `Cargo.toml`, at `e131450988f1316953ba8cbaac65634039145252`. Only the adapter
 crate depends on it; two others (`cli`, `field`) use it as a dev-dependency, for the differential tests.
 
 ## Formats
@@ -134,7 +134,7 @@ the tree only, so the hook is the one guard on history.
 
 1. Export the four files (above) with the prover's own tooling, outside this repository, into `fixtures/<name>/`. The
    reference instance's export, from a leanPCS checkout at the pinned commit (`git clone
-   https://github.com/leanEthereum/leanPCS && git -C leanPCS checkout 78afe6408383550547aee57392aa265bd4aabab7`; the
+   https://github.com/leanEthereum/leanPCS && git -C leanPCS checkout e131450988f1316953ba8cbaac65634039145252`; the
    export refuses any other vector, and checks leanPCS's pins of the proof, its contract and its gas) and about
    6 GB of memory:
    `cargo run --release -p lpevm-leanpcs --example export_reference_pi2 -- <leanPCS>/crates/leanvm/univariate/tests/vectors/keccak128_rec4.txt fixtures/pi2-reference`.

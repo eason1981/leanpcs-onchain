@@ -3,26 +3,26 @@
   "field": "GF(2^192) = GF(2^64)[y]/(y^3+y+1), GF(2^64) = GF(2)[x]/(x^64+x^4+x^3+x+1)",
   "field_mul_gas": 10,
   "public_input": "raw",
-  "code_bytes": 10272,
+  "code_bytes": 10145,
   "max_code_bytes": 24576,
   "max_init_code_bytes": 49152,
-  "proof_frame_bytes": 570,
+  "proof_frame_bytes": 522,
   "claim_bytes": 66,
-  "stream_bytes": 464,
-  "execution": 22792,
-  "proof_frame_execution_limit": 25392,
+  "stream_bytes": 416,
+  "execution": 22466,
+  "proof_frame_execution_limit": 25066,
   "phases": [
     {
       "name": "claims: written, hashed, the statement",
-      "gas": 5864
+      "gas": 5562
     },
     {
       "name": "pi2: push formulas",
-      "gas": 5004
+      "gas": 5012
     },
     {
       "name": "pi2: indicators (denominators)",
-      "gas": 3843
+      "gas": 3838
     },
     {
       "name": "pi2: identity and claims",
@@ -38,7 +38,7 @@
     },
     {
       "name": "pi2: indicators (block vanishing polynomials)",
-      "gas": 915
+      "gas": 912
     },
     {
       "name": "pi2: the row's cells (fold)",
@@ -54,7 +54,7 @@
     },
     {
       "name": "calldata reads",
-      "gas": 408
+      "gas": 384
     },
     {
       "name": "entry: lengths, no piop_key, no value",
@@ -73,28 +73,28 @@
     },
     {
       "opcode": "PUSH2",
-      "count": 1415,
-      "gas": 4245
+      "count": 1404,
+      "gas": 4212
     },
     {
       "opcode": "MSTORE",
-      "count": 621,
-      "gas": 3123
+      "count": 610,
+      "gas": 3077
     },
     {
       "opcode": "MLOAD",
-      "count": 958,
-      "gas": 2874
+      "count": 949,
+      "gas": 2847
     },
     {
       "opcode": "XOR",
-      "count": 542,
-      "gas": 1626
+      "count": 539,
+      "gas": 1617
     },
     {
       "opcode": "KECCAKF1600",
-      "count": 27,
-      "gas": 1620
+      "count": 25,
+      "gas": 1500
     },
     {
       "opcode": "DUP1",
@@ -103,13 +103,8 @@
     },
     {
       "opcode": "PUSH1",
-      "count": 387,
-      "gas": 1161
-    },
-    {
-      "opcode": "MCOPY",
-      "count": 22,
-      "gas": 370
+      "count": 372,
+      "gas": 1116
     },
     {
       "opcode": "PUSH8",
@@ -117,9 +112,14 @@
       "gas": 366
     },
     {
+      "opcode": "MCOPY",
+      "count": 20,
+      "gas": 355
+    },
+    {
       "opcode": "PUSH0",
-      "count": 101,
-      "gas": 202
+      "count": 93,
+      "gas": 186
     },
     {
       "opcode": "CALLDATACOPY",
@@ -128,13 +128,13 @@
     },
     {
       "opcode": "CALLDATALOAD",
-      "count": 36,
-      "gas": 108
+      "count": 34,
+      "gas": 102
     },
     {
       "opcode": "SHR",
-      "count": 36,
-      "gas": 108
+      "count": 34,
+      "gas": 102
     },
     {
       "opcode": "PUSH32",
@@ -178,8 +178,8 @@
     },
     {
       "opcode": "PUSH24",
-      "count": 5,
-      "gas": 15
+      "count": 4,
+      "gas": 12
     },
     {
       "opcode": "JUMP",
@@ -213,23 +213,23 @@
   "checks": 1,
   "given_hashes": 3,
   "claims_encoded": 3,
-  "memory_words": 356,
+  "memory_words": 353,
   "tx": {
-    "standard": 39368,
-    "floor": 41480,
-    "total": 41480
+    "standard": 38274,
+    "floor": 38408,
+    "total": 38408
   },
   "deployment": {
-    "code_bytes": 10272,
-    "init_code_bytes": 10296,
-    "execution": 2089202,
-    "tx": 2267834
+    "code_bytes": 10145,
+    "init_code_bytes": 10169,
+    "execution": 2063772,
+    "tx": 2240504
   },
   "oracle": {
     "description": "leanPCS's pi2 PIOP contract (evm_link), verifying build",
-    "code_bytes": 10571,
-    "execution": 22026,
-    "ours_execution": 22792,
-    "delta_percent": 3.4777081630799964
+    "code_bytes": 10428,
+    "execution": 21695,
+    "ours_execution": 22466,
+    "delta_percent": 3.5538142429131137
   }
 }
